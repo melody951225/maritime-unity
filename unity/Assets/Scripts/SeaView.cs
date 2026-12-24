@@ -10,17 +10,20 @@ public sealed class SeaView : MonoBehaviour
 {
     [Serializable] public class Sample { public string sensor; public int tick; }
     [Serializable] public class Body {
-        public string id, kind;
+        public string id, kind, mission;
         public float[] ned, rpy_deg;
         public float radius, speed_cmd, heading_cmd;
         public Sample[] samples;
     }
+    [Serializable] public class Track { public int system; public float[] ned; public float age; }
+    readonly Dictionary<int, GameObject> external = new Dictionary<int,GameObject>();
     [Serializable] public class Packet {
         public string type, world, error;
         public bool ok, paused;
         public int generation, tick;
         public float time, depth;
         public Body[] entities;
+        public Track[] telemetry;
     }
     [Serializable] class Drive {
         public string op = "drive", id;
@@ -76,6 +79,7 @@ public sealed class SeaView : MonoBehaviour
             if (stopped) return;
             status = "Disconnected - retrying";
             state = null;
+            foreach(var marker in external.Values) marker.SetActive(false);
             await Task.Delay(1500);
         }
     }
@@ -98,6 +102,16 @@ public sealed class SeaView : MonoBehaviour
             floor.transform.position = Vector3.down * (msg.depth + .5f);
         }
         state = msg;
+        foreach(var marker in external.Values) marker.SetActive(false);
+        if(msg.telemetry != null) foreach(var track in msg.telemetry) {
+            if(!external.TryGetValue(track.system,out GameObject marker)) {
+                marker=Shape("MAV "+track.system,PrimitiveType.Sphere,Color.magenta);
+                marker.transform.localScale=Vector3.one*3;
+                external.Add(track.system,marker);
+            }
+            marker.SetActive(true);
+            marker.transform.position=new Vector3(track.ned[1],-track.ned[2],track.ned[0]);
+        }
         foreach (Body b in msg.entities) {
             if (!models.TryGetValue(b.id, out GameObject go)) {
                 go = Resources.Load<GameObject>("Models/" + b.kind);
@@ -137,6 +151,8 @@ public sealed class SeaView : MonoBehaviour
         GUILayout.Label(status);
         if (state != null) {
             GUILayout.Label($"{state.world}   {state.time:F1} s   {state.depth} m depth");
+            if(state.telemetry!=null) foreach(var track in state.telemetry)
+                GUILayout.Label($"MAV {track.system}   age {track.age:F2} s");
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Harbor")) Send("{\"op\":\"load\",\"world\":\"harbor\"}");
             if (GUILayout.Button("Offshore")) Send("{\"op\":\"load\",\"world\":\"offshore\"}");
@@ -148,6 +164,7 @@ public sealed class SeaView : MonoBehaviour
             foreach (var b in state.entities) {
                 if (b.id != selected) continue;
                 GUILayout.Label($"{selected}  N {b.ned[0]:F1}  E {b.ned[1]:F1}  D {b.ned[2]:F1}");
+                GUILayout.Label(b.mission ?? "manual");
                 GUILayout.Label($"Speed {speed:F1} m/s");
                 speed = GUILayout.HorizontalSlider(speed,0,12);
                 GUILayout.Label($"Heading {heading:F0} deg");
