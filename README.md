@@ -36,3 +36,5 @@ Python 3.12 配合 requirements.txt。完整验证另需 pymavlink、ultralytics
 v0.2.0 对应 Unity 场景，v0.3.0 对应运动与碰撞，v0.4.0 对应相机及记录，v0.5.0 对应任务与软件在环，v0.6.0 候选版对应外部数据接入。用 git log --decorate --oneline 查看提交。
 
 正式 v0.6.0 仍需 Jetson 实测、硬件在环、设备时钟与坐标标定。v1.0.0 还需同任务实测轨迹、独立标注集、各传感器误差评估和长时间稳定性测试。原 Gazebo 工程保留用于对照。
+
+运行 python3 endurance.py 进行加速仿真回归。本机 147.23 秒完成 600 秒仿真、5 次重载及 6000 帧 JSON 有限数值、步号与实体数检查。该测试范围为 Python 核心，未覆盖 Unity 长时间运行。
