@@ -6,14 +6,24 @@ using System.Text;
 using System.Threading.Tasks;
 using UnityEngine;
 
-public sealed class SeaView : MonoBehaviour
+public sealed partial class SeaView : MonoBehaviour
 {
-    [Serializable] public class Sample { public string sensor; public int tick; }
+    [Serializable] public class Pair { public string label,unit; public double measured,truth; }
+    [Serializable] public class Hit { public string target; public float range,azimuth,true_range,true_azimuth; }
+    [Serializable] public class Sample {
+        public string sensor;
+        public int tick,num_satellites;
+        public bool bottom_lock;
+        public float fov;
+        public Pair[] pairs;
+        public Hit[] detections;
+    }
     [Serializable] public class Body {
         public string id, kind, mission;
         public float[] ned, rpy_deg;
         public float radius, speed_cmd, heading_cmd;
         public Sample[] samples;
+        public string[] devices,disabled;
     }
     [Serializable] public class Track { public int system; public float[] ned; public float age; }
     readonly Dictionary<int, GameObject> external = new Dictionary<int,GameObject>();
@@ -22,6 +32,7 @@ public sealed class SeaView : MonoBehaviour
         public bool ok, paused;
         public int generation, tick;
         public float time, depth;
+        public double elapsed;
         public Body[] entities;
         public Track[] telemetry;
     }
@@ -104,7 +115,7 @@ public sealed class SeaView : MonoBehaviour
                             string line = await input.ReadLineAsync();
                             if (stopped || line == null) break;
                             Packet msg = JsonUtility.FromJson<Packet>(line);
-                            if (msg.type == "state") Draw(msg);
+                            if (msg.type == "state") Receive(msg,line);
                             else status = msg.ok ? "Command accepted" : msg.error;
                         }
                     }
@@ -112,7 +123,8 @@ public sealed class SeaView : MonoBehaviour
             } catch (Exception e) { if (!stopped) Debug.LogWarning(e.Message); }
             if (stopped) return;
             status = "Disconnected - retrying";
-            state = null;
+            latestLive=null;
+            if (!Reviewing) state = null;
             foreach(var marker in external.Values) marker.SetActive(false);
             await Task.Delay(1500);
         }
@@ -127,8 +139,9 @@ public sealed class SeaView : MonoBehaviour
     }
 
     public void Draw(Packet msg) {
-        if (state == null || state.generation != msg.generation) {
+        if (state == null || state.generation != msg.generation || state.world!=msg.world || resetScene) {
             foreach (var go in models.Values) {go.SetActive(false); Destroy(go);}
+            resetScene=false;
             models.Clear();
             selected = null;
             status = "Connected";
@@ -170,6 +183,7 @@ public sealed class SeaView : MonoBehaviour
     bool Vehicle(Body b) => b.kind == "USV" || b.kind == "UAV" || b.kind == "UUV";
     void Select(Body b) { selected = b.id; speed = b.speed_cmd; heading = b.heading_cmd; }
     public void Send(string json) {
+        if (Reviewing) return;
         try {
             byte[] data = Encoding.UTF8.GetBytes(json + "\n");
             client.GetStream().Write(data, 0, data.Length);
@@ -182,8 +196,8 @@ public sealed class SeaView : MonoBehaviour
         File.WriteAllText(System.IO.Path.Combine(folder,name+".json"),JsonUtility.ToJson(state));
         status="Saved "+name;
     }
-    void OnGUI() {
-        GUILayout.BeginArea(new Rect(12,12,250,Screen.height-24), GUI.skin.box);
+    void Controls() {
+        GUILayout.BeginArea(new Rect(12,12,210,Height-80), GUI.skin.box);
         GUILayout.Label(status);
         if (state != null) {
             GUILayout.Label($"{state.world}   {state.time:F1} s   {state.depth} m depth");
@@ -195,29 +209,32 @@ public sealed class SeaView : MonoBehaviour
             if(GUILayout.Button("Target")) View(2);
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
+            GUI.enabled=!Reviewing;
             if (GUILayout.Button("Harbor")) Send("{\"op\":\"load\",\"world\":\"harbor\"}");
             if (GUILayout.Button("Offshore")) Send("{\"op\":\"load\",\"world\":\"offshore\"}");
             GUILayout.EndHorizontal();
             if (GUILayout.Button(state.paused ? "Resume" : "Pause"))
                 Send(state.paused ? "{\"op\":\"pause\",\"value\":false}" : "{\"op\":\"pause\",\"value\":true}");
+            GUI.enabled=true;
             foreach (var b in state.entities)
                 if (Vehicle(b) && GUILayout.Button(b.kind + " / " + b.id)) Select(b);
             foreach (var b in state.entities) {
                 if (b.id != selected) continue;
                 GUILayout.Label($"{selected}  N {b.ned[0]:F1}  E {b.ned[1]:F1}  D {b.ned[2]:F1}");
                 GUILayout.Label(b.mission ?? "manual");
+                GUI.enabled=!Reviewing;
                 GUILayout.Label($"Speed {speed:F1} m/s");
                 speed = GUILayout.HorizontalSlider(speed,0,12);
                 GUILayout.Label($"Heading {heading:F0} deg");
                 heading = GUILayout.HorizontalSlider(heading,0,360);
                 if (GUILayout.Button("Apply")) Send(JsonUtility.ToJson(new Drive { id=selected, speed=speed, heading=heading }));
                 if (GUILayout.Button("Capture RGB + range")) SaveFrame();
-                if (b.samples != null) foreach (var s in b.samples) GUILayout.Label($"{s.sensor}   tick {s.tick}");
+                GUI.enabled=true;
             }
         }
         GUILayout.EndArea();
     }
     public Packet Latest => state;
     public Transform Locate(string id) => models[id].transform;
-    void OnDestroy() { stopped = true; client?.Close(); }
+    void OnDestroy() { stopped = true; client?.Close(); ReleaseMonitor(); }
 }

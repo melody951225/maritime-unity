@@ -3,7 +3,8 @@ using UnityEngine;
 using System.Linq;
 public static class Verify {
     static double start;
-    static int phase;
+    static int phase, stage;
+    static double until;
     public static void Run(){
         SessionState.SetBool("checking",true);
         EditorApplication.EnterPlaymode();
@@ -19,6 +20,32 @@ public static class Verify {
         if(!view || view.Latest==null)return;
         var state=view.Latest;
         if(System.Environment.GetEnvironmentVariable("SEA_MAVLINK")=="1" && (state.telemetry==null || state.telemetry.Length==0))return;
+        if(stage<5){
+            var boat=state.entities.First(b=>b.id=="boat");
+            if(stage==0 && boat.samples.Any(s=>s.sensor=="gps"&&s.pairs.Length==6)){
+                view.Toggle("gps",false);
+                stage++;
+            }else if(stage==1 && boat.disabled.Contains("gps") && !boat.samples.Any(s=>s.sensor=="gps")){
+                view.Toggle("gps",true);
+                stage++;
+            }else if(stage==2 && boat.samples.Any(s=>s.sensor=="gps")){
+                var path=view.ExportData();
+                if(path==null || !System.IO.File.ReadAllText(path+".csv").Contains(",gps,")){ EditorApplication.Exit(5);return; }
+                view.Review(path+".jsonl");
+                if(!view.Reviewing){EditorApplication.Exit(6);return;}
+                view.Toggle("gps",false);
+                until=EditorApplication.timeSinceStartup+.6;
+                stage++;
+            }else if(stage==3 && EditorApplication.timeSinceStartup>until){
+                view.ResumeLive();
+                stage++;
+            }else if(stage==4){
+                if(boat.disabled.Contains("gps")){EditorApplication.Exit(7);return;}
+                Debug.Log("MONITOR_CHECK toggle export replay live");
+                stage++;
+            }
+            return;
+        }
         string expected=phase==1?"offshore":"harbor";
         if(state.world!=expected)return;
         if(state.entities.Length!=(phase==1?4:6)) {EditorApplication.Exit(3);return;}

@@ -64,6 +64,7 @@ class Entity:
         self.progress = "manual"
         self.devices = {}
         self.samples = {}
+        self.disabled = set()
         for name in item.get("sensors", []):
             if name in self.devices or self.kind not in VEHICLES:
                 raise ValueError("invalid sensor assignment")
@@ -117,11 +118,23 @@ class Entity:
     def sense(self, tick, depth, objects):
         for name, sensor in self.devices.items():
             rate = DEVICES[name][1]
-            if tick % (HZ // rate):
+            if name in self.disabled or tick % (HZ // rate):
                 continue
+            pairs = []
+
+            def compare(label, measured, truth, unit):
+                pairs.append(dict(label=label, measured=float(measured), truth=float(truth), unit=unit))
+
             if name in ("radar", "sonar"):
                 sensor.update(self.p, self.att, [o.p for o in objects])
-                data = {"detections": sensor.get_detections()}
+                data = {"detections": sensor.get_detections(), "fov": sensor.horizontal_fov}
+                for hit in data["detections"]:
+                    target = objects[hit["target_index"]]
+                    delta = target.p-self.p
+                    az = math.remainder(math.atan2(delta[1],delta[0])-self.att[2],math.tau)
+                    hit.update(target=target.id, true_range=float(np.linalg.norm(delta)), true_azimuth=az)
+                    compare(target.id+".range",hit["range"],hit["true_range"],"m")
+                    compare(target.id+".bearing",math.degrees(az+math.remainder(hit["azimuth"]-az,math.tau)),math.degrees(az),"deg")
             elif name == "gps" and self.p[2] > .5:
                 data = {"valid": False}
             else:
@@ -132,12 +145,26 @@ class Entity:
                 elif name == "dvl":
                     sensor.update(self.p, self.v, self.att, seabed_depth=depth, dt=1/rate)
                 data = sensor.get_state()
-            self.samples[name] = dict(sensor=name, tick=tick, **data)
+                if name == "gps":
+                    coords = sensor._ned_to_geodetic(*self.p)
+                    for i, key in enumerate(("latitude","longitude","altitude")):
+                        compare(key,data[key],coords[i],"m" if i==2 else "deg")
+                    for i, axis in enumerate("NED"):
+                        compare("V"+axis,data["velocity_ned"][i],self.world_velocity()[i],"m/s")
+                elif name == "imu":
+                    for i, axis in enumerate("XYZ"):
+                        compare("A"+axis,data["acceleration"][i],sensor.ideal_accel[i],"m/s2")
+                        compare("G"+axis,data["angular_velocity"][i],self.omega[i],"rad/s")
+                elif name == "dvl" and data["bottom_lock"]:
+                    compare("altitude",data["altitude"],depth-self.p[2],"m")
+                    for i, axis in enumerate("XYZ"):
+                        compare("V"+axis,data["velocity"][i],self.v[i],"m/s")
+            self.samples[name] = dict(sensor=name, tick=tick, pairs=pairs, **data)
 
     def snapshot(self):
         return dict(id=self.id, mission=self.progress, route=self.route.copy(), kind=self.kind, radius=self.radius, ned=self.p.tolist(),
                     rpy_deg=np.degrees(self.att).tolist(), velocity_ned=self.world_velocity().tolist(),
-                    contacts=self.contacts.copy(), level_cmd=self.level, speed_cmd=self.speed, heading_cmd=self.heading, samples=list(self.samples.values()))
+                    devices=list(self.devices), disabled=sorted(self.disabled), contacts=self.contacts.copy(), level_cmd=self.level, speed_cmd=self.speed, heading_cmd=self.heading, samples=list(self.samples.values()))
 
 
 class Simulation:
@@ -166,6 +193,16 @@ class Simulation:
             self.load(msg["world"])
         elif op == "pause" and type(msg["value"]) is bool:
             self.paused = msg["value"]
+        elif op == "sensor":
+            obj = self.entities[msg["id"]]
+            name = msg["sensor"]
+            if name not in obj.devices or type(msg["enabled"]) is not bool or msg["generation"] != self.generation:
+                raise ValueError("invalid sensor or stale scene")
+            if msg["enabled"]:
+                obj.disabled.discard(name)
+            else:
+                obj.disabled.add(name)
+                obj.samples.pop(name,None)
         elif op == "mission":
             routes = {}
             if not isinstance(msg["goals"],dict) or not msg["goals"]:

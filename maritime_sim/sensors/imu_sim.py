@@ -102,6 +102,7 @@ class IMUSensor:
         # 体坐标系加速度
         body_accel = self._world_to_body_accel(orientation, total_world_accel)
 
+        self.ideal_accel = body_accel.copy()
         # 添加噪声
         accel_noise = np.random.normal(0, self.accel_noise_stddev, 3)
         gyro_noise = np.random.normal(0, self.gyro_noise_stddev, 3)
