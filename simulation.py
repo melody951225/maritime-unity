@@ -17,7 +17,9 @@ ROOT = Path(__file__).parent / "worlds"
 HZ = 50
 DEVICES = {"gps": (GPSSensor, 5), "imu": (IMUSensor, 50),
            "radar": (RadarSensor, 10), "sonar": (SonarSensor, 5), "dvl": (DVLSensor, 10)}
-VEHICLES = {"USV", "UAV", "UUV"}
+# mass (kg), acceleration limit, yaw limit (rad/s), drag coefficient
+PROFILES = {"UAV": (2., 5., 1.6, .035), "UUV": (85., 1.4, .55, 3.)}
+VEHICLES = {"USV", *PROFILES}
 
 
 def number(x, low, high):
@@ -55,6 +57,8 @@ class Entity:
         if self.kind == "USV":
             self.boat = USVDynamics(self.id, position=self.p.tolist(),
                                     orientation=self.att.tolist(), dt=1/HZ)
+        self.level = float(d)
+        self.contacts = []
         self.devices = {}
         self.samples = {}
         for name in item.get("sensors", []):
@@ -77,6 +81,16 @@ class Entity:
             b.set_thruster_commands(thrust + turn, thrust - turn)
             b.step()
             self.p, self.att, self.v, self.omega = b.position, b.orientation, b.velocity, b.angular_velocity
+        elif self.kind in PROFILES:
+            # Reduced surge, heave and yaw dynamics with quadratic drag.
+            mass, limit, rate, drag = PROFILES[self.kind]
+            err = math.remainder(yaw - self.att[2], math.tau)
+            self.omega[2] += (np.clip(2*err, -rate, rate)-self.omega[2])*5/HZ
+            self.att[2] = math.remainder(self.att[2]+self.omega[2]/HZ, math.tau)
+            desired = np.array([self.speed, 0, np.clip(self.level-self.p[2], -2, 2)])
+            force = 3*mass*(desired-self.v) + drag*desired*abs(desired)
+            self.v += (np.clip(force,-mass*limit,mass*limit)-drag*self.v*abs(self.v))/(mass*HZ)
+            self.p += self.world_velocity()/HZ
         else:
             self.att[2] = yaw
             self.v[0] = self.speed
@@ -85,7 +99,17 @@ class Entity:
     def world_velocity(self):
         if self.boat:
             return self.boat.jacobian()[:3, :3] @ self.v
-        return self.speed * np.array([math.cos(self.att[2]), math.sin(self.att[2]), 0.])
+        return np.array([self.v[0]*math.cos(self.att[2]), self.v[0]*math.sin(self.att[2]), self.v[2]])
+
+    def stop_at(self, position):
+        self.p[:] = position
+        self.v.fill(0)
+        self.omega.fill(0)
+        self.speed = 0.
+        self.level = float(position[2])
+        if self.boat:
+            self.boat.eta[:3] = position
+            self.boat.nu.fill(0)
 
     def sense(self, tick, depth, objects):
         for name, sensor in self.devices.items():
@@ -110,7 +134,7 @@ class Entity:
     def snapshot(self):
         return dict(id=self.id, kind=self.kind, radius=self.radius, ned=self.p.tolist(),
                     rpy_deg=np.degrees(self.att).tolist(), velocity_ned=self.world_velocity().tolist(),
-                    speed_cmd=self.speed, heading_cmd=self.heading, samples=list(self.samples.values()))
+                    contacts=self.contacts.copy(), level_cmd=self.level, speed_cmd=self.speed, heading_cmd=self.heading, samples=list(self.samples.values()))
 
 
 class Simulation:
@@ -143,7 +167,14 @@ class Simulation:
             obj = self.entities[msg["id"]]
             if obj.kind not in VEHICLES:
                 raise ValueError("not a vehicle")
+            level = obj.level
+            if "down" in msg:
+                if obj.kind not in PROFILES:
+                    raise ValueError("no heave control")
+                bounds = (-10000, -.1) if obj.kind == "UAV" else (.1, self.depth)
+                level = number(msg["down"], *bounds)
             obj.drive(msg["speed"], msg["heading"])
+            obj.level = level
         else:
             raise ValueError("invalid command")
 
@@ -152,8 +183,32 @@ class Simulation:
             return
         self.tick += 1
         objects = [o for o in self.entities.values() if o.kind not in VEHICLES]
+        previous = {o.id:o.p.copy() for o in self.entities.values()}
         for obj in self.entities.values():
+            obj.contacts.clear()
             obj.step()
+            if obj.kind in PROFILES:
+                low, high = (-10000, -.01) if obj.kind == "UAV" else (.01, self.depth)
+                if not low <= obj.p[2] <= high:
+                    obj.p[2] = np.clip(obj.p[2],low,high)
+                    obj.v[2] = 0
+        # Swept spheres prevent tunnelling across small obstacles.
+        for obj in self.entities.values():
+            if obj.kind not in VEHICLES:
+                continue
+            for other in self.entities.values():
+                if other is obj:
+                    continue
+                start = previous[obj.id]-previous[other.id]
+                delta = obj.p-other.p-start
+                t = min(1.,max(0.,-float(start@delta)/max(1e-12,float(delta@delta))))
+                if np.linalg.norm(start+t*delta) < obj.radius+other.radius:
+                    if start@delta > 0:
+                        continue
+                    obj.contacts.append(other.id)
+        for obj in self.entities.values():
+            if obj.contacts:
+                obj.stop_at(previous[obj.id])
         for obj in self.entities.values():
             obj.sense(self.tick, self.depth, objects)
 
