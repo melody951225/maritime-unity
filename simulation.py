@@ -2,6 +2,7 @@
 import json
 import math
 import re
+from mission import plan, guide
 from pathlib import Path
 
 import numpy as np
@@ -59,6 +60,8 @@ class Entity:
                                     orientation=self.att.tolist(), dt=1/HZ)
         self.level = float(d)
         self.contacts = []
+        self.route = []
+        self.progress = "manual"
         self.devices = {}
         self.samples = {}
         for name in item.get("sensors", []):
@@ -132,7 +135,7 @@ class Entity:
             self.samples[name] = dict(sensor=name, tick=tick, **data)
 
     def snapshot(self):
-        return dict(id=self.id, kind=self.kind, radius=self.radius, ned=self.p.tolist(),
+        return dict(id=self.id, mission=self.progress, route=self.route.copy(), kind=self.kind, radius=self.radius, ned=self.p.tolist(),
                     rpy_deg=np.degrees(self.att).tolist(), velocity_ned=self.world_velocity().tolist(),
                     contacts=self.contacts.copy(), level_cmd=self.level, speed_cmd=self.speed, heading_cmd=self.heading, samples=list(self.samples.values()))
 
@@ -163,6 +166,18 @@ class Simulation:
             self.load(msg["world"])
         elif op == "pause" and type(msg["value"]) is bool:
             self.paused = msg["value"]
+        elif op == "mission":
+            routes = {}
+            if not isinstance(msg["goals"],dict) or not msg["goals"]:
+                raise ValueError("missing goals")
+            for key, goal in msg["goals"].items():
+                obj = self.entities[key]
+                if obj.kind not in VEHICLES or len(goal) != 2:
+                    raise ValueError("invalid assignment")
+                routes[key] = plan(obj,[number(x,-10000,10000) for x in goal],self.entities.values())
+            for key, route in routes.items():
+                self.entities[key].route = route
+                self.entities[key].progress = "running"
         elif op == "drive":
             obj = self.entities[msg["id"]]
             if obj.kind not in VEHICLES:
@@ -175,6 +190,8 @@ class Simulation:
                 level = number(msg["down"], *bounds)
             obj.drive(msg["speed"], msg["heading"])
             obj.level = level
+            obj.route.clear()
+            obj.progress = "manual"
         else:
             raise ValueError("invalid command")
 
@@ -186,6 +203,7 @@ class Simulation:
         previous = {o.id:o.p.copy() for o in self.entities.values()}
         for obj in self.entities.values():
             obj.contacts.clear()
+            guide(obj)
             obj.step()
             if obj.kind in PROFILES:
                 low, high = (-10000, -.01) if obj.kind == "UAV" else (.01, self.depth)
@@ -209,6 +227,8 @@ class Simulation:
         for obj in self.entities.values():
             if obj.contacts:
                 obj.stop_at(previous[obj.id])
+                obj.route.clear()
+                obj.progress = "blocked"
         for obj in self.entities.values():
             obj.sense(self.tick, self.depth, objects)
 
