@@ -1,0 +1,9 @@
+__pycache__/
+.venv/
+*.pyc
+*.log
+unity/Library/
+unity/Temp/
+unity/Logs/
+unity/UserSettings/
+unity/obj/
