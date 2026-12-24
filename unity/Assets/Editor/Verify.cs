@@ -18,6 +18,7 @@ public static class Verify {
         var view=Object.FindObjectOfType<SeaView>();
         if(!view || view.Latest==null)return;
         var state=view.Latest;
+        if(System.Environment.GetEnvironmentVariable("SEA_MAVLINK")=="1" && (state.telemetry==null || state.telemetry.Length==0))return;
         string expected=phase==1?"offshore":"harbor";
         if(state.world!=expected)return;
         if(state.entities.Length!=(phase==1?4:6)) {EditorApplication.Exit(3);return;}

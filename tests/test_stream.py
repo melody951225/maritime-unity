@@ -36,3 +36,10 @@ class Data(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(await asyncio.wait_for(reader.readline(),2),line)
                 writer.close()
                 await writer.wait_closed()
+
+    def test_alignment(self):
+        from compare import evaluate
+        frames = [json.dumps(dict(paused=False,elapsed=i,entities=[dict(id="air",ned=[i,1,1])],
+                  telemetry=[dict(system=1,ned=[i,0,1],age=.02)])) for i in range(3)]
+        self.assertEqual(evaluate(frames,"air",1,[0,1,0])["position_rmse_m"],0)
+        self.assertEqual(evaluate(frames,"air",1,[0,0,0])["position_rmse_m"],1)

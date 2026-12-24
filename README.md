@@ -1,56 +1,38 @@
-# 海上无人系统联合仿真 v0.1.0
+# 海上联合仿真 · v0.6.0 候选版
 
-Python 3.11+ 负责状态，Unity 负责显示与发指令。可独立复制本目录运行。原 Gazebo 工程继续作为对照。baseline 标签仅保存从原工程复制的模型子集。
+在本目录运行 bash run.sh，等待 Unity 2022.3.62f1c1 打开后点击 Play。若已打开工程，单独启动 python3 server.py。默认端口为本机 TCP 8765。关闭编辑器后启动脚本结束录制。运行脚本会持续写入 .work/session-时间戳.jsonl，请留意磁盘空间。
 
-## 本机演示
+选择 Harbor 或 Offshore 加载世界，选择装备调节航速及航向并点击 Apply。Capture RGB + range 将 640×360 图像、160×90 距离图及状态摘要保存至 .work/images。同一世界、代次、步号与装备名称的重复采集会覆盖。距离图按行优先小端 float32 存储，单位米，0 表示未命中。距离取自碰撞体，水面也会截断射线。使用 python3 vision.py 运行离线船舶检测。样例见 validation，港区画面有岸边误检，仍需标注与再训练。
 
-从本目录启动，缺少 NumPy 时先在虚拟环境运行 python3 -m pip install -r requirements.txt。
-
-```bash
-python3 server.py
-```
-
-另开终端进入同一目录。每次指令返回一帧，持续查看用最后一条，Ctrl+C 退出。
+另开终端进入本目录操作。下列示例默认港区。每项任务使用 NED 北、东坐标，单位米。应用新手动指令将清除对应航线。
 
 ```bash
-python3 client.py '{"op":"drive","id":"boat","speed":2,"heading":90}'
+python3 client.py --watch
+python3 client.py '{"op":"load","world":"harbor"}'
+python3 client.py '{"op":"drive","id":"sub","heading":30,"speed":1,"down":14}'
+python3 client.py '{"op":"mission","goals":{"sub":[45,12],"air":[10,30]}}'
 python3 client.py '{"op":"pause","value":true}'
 python3 client.py '{"op":"pause","value":false}'
-python3 client.py '{"op":"load","world":"offshore"}'
-python3 client.py --watch
 ```
 
-复制 worlds/harbor.json 为 worlds/trial.json，调整 entities 中的装备、目标和障碍物，然后执行以下命令。再次执行会从磁盘重读并重置时间、指令和暂停状态。加载失败保留当前世界。
+复制 worlds/harbor.json 建立自定义世界。JSON 文件名使用英文字母、数字、下划线或连字符。load 中使用不含后缀的世界名。depth 和 ned 的第三维向下为正。heading 从正北顺时针，speed 为 0 至 12 m/s。自定义 Unity 地形放在 Assets/Resources/Worlds/世界名.prefab，装备放在 Assets/Resources/Models/类型名.prefab。局部 +Z 向前，+Y 向上。需要碰撞或绕行的地形须同步在 JSON 中定义 obstacle。港区、远海内置程序化地形，使用同一个 Unity 场景动态切换。
 
-```bash
-python3 client.py '{"op":"load","world":"trial"}'
-```
+状态每行一个 JSON 对象。Python 按 50 Hz 积分，目标发布频率 10 Hz。samples 保留最新读数，tick 除以 50 为模拟秒数。imu 50 Hz、gps 和 sonar 5 Hz、dvl 和 radar 10 Hz。USV 使用原 Fossen 模型，UAV/UUV 使用纵向、垂向与偏航简化模型。航路图仅考虑静态圆形禁入区，移动目标依靠扫掠球接触停车。任务按装备分别规划，尚无动态协商。雷达声纳仍使用简化中心点模型。
 
-实体 id 唯一，名称使用英文字母、数字、下划线和短横线。kind 支持 USV、UAV、UUV、target、obstacle。ned 按北、东、下填写米数，水下为正，飞机高度填负值。depth 为海床深度。radius 为占位模型尺寸参数。speed 为 0 至 12 m/s 的指令量，heading 为正北起顺时针 0 至 360 度。USV 采用差速推进和 Fossen 积分，实际航速受阻力和限幅影响。UAV、UUV 和移动目标定高匀速，障碍物固定。雷达和声纳使用场景目标与障碍物中心点，尚无碰撞响应、介质隔离及遮挡。
+## 软件验收
 
-## Unity 端验收
+Python 3.12 配合 requirements.txt。完整验证另需 pymavlink、ultralytics、PyTorch、Xvfb 和项目上层 weights 下的训练权重。可用 UNITY_EDITOR 指定编辑器。PX4_BUILD 指向包含 bin/px4 与 etc 的 SITL 构建目录。本机在 .work/px4 副本构建 px4_sitl_default，关闭了 Gazebo 插件与桥接，使用 SIH 10040。该目录未提交 Git。
 
-用 Unity Hub 打开 unity 子目录，目标版本 2022.3.62f1，内置渲染管线。也可将 Assets/Scripts/SeaView.cs 复制到已有的内置管线 3D 工程。打开空场景点击 Play，脚本自动创建视图。无需手动挂载。海底底板上方保留水下目标可见性。青色为船，白色为飞机，黄色为潜航器，红色为目标，灰色为障碍物。可在 Assets/Resources/Models 下放置 USV.prefab 等同名模型，使用米制、局部 +Z 向前、+Y 向上。模型按自身比例显示。
+- python3 -m unittest discover -s tests -v 检查控制、传感器、绕障、通信、轨迹偏移与回放。
+- bash verify_unity.sh 用独立服务和软件渲染验证三次场景加载、坐标及图像采集。执行前关闭同项目的 Unity 编辑器。
+- bash verify_all.sh 加入 PX4 SIH 与 CPU 推理。测试时保持 UDP 14540 与 TCP 18765 空闲。日志位于 .work。实测 10 项测试通过，Unity 收到遥测后依次核对 6、4、6 个实体。详情见 validation/run.log。
+- bash sitl.sh 启动独立模拟飞控。另开终端执行 bash run.sh --mavlink 14540。紫色标记表示只读 LOCAL_POSITION_NED，按发送端局部原点显示，超过两秒无数据将隐藏。PX4 未接管仿真控制。仅接收本机 UDP，外部设备需先转发至本机。
+- 停止实时服务后执行 python3 replay.py 录制文件，Unity 连接后按采集间隔播放。回放期间只观察，操作前切回实时服务。
+- python3 compare.py 录制文件 --vehicle air --system 1 --offset 0 0 0 计算同帧位置差。输入应取同一任务同一世界，offset 为外部坐标到仿真坐标的平移。当前按接收时刻配对，age 为本机缓存时长。验证日志中的两条轨迹任务不同，位置差不代表定位误差。
+- bash package_edge.sh 生成 .work/edge.tar.gz。解压后运行 bash edge/run.sh。目标机须具备适配 JetPack 的 PyTorch 和 Ultralytics。本机仅验证 DEVICE=cpu。
 
-1. 启动后核对港区六个实体，观察传感器 tick 递增。Unity XYZ 对应东、负下、北。
-2. 选择 boat，修改航向后按 Apply，对照命令行观察东向位移。Pause 应冻结时间，Resume 恢复。
-3. 切到 Offshore 后应只剩四个实体。关闭服务再启动，观察自动重连。
+## 版本与未验收项
 
-本机未安装 Unity，以上为待执行的验收步骤。当前切换对象布局和海床深度，尚未加载独立地形场景。
+v0.2.0 对应 Unity 场景，v0.3.0 对应运动与碰撞，v0.4.0 对应相机及记录，v0.5.0 对应任务与软件在环，v0.6.0 候选版对应外部数据接入。用 git log --decorate --oneline 查看提交。
 
-## 通信与验证
-
-TCP 127.0.0.1 端口 8765，UTF-8 每行一个 JSON 对象。每个连接持续收到 type=state 全量快照。命令应答 type=ack，ok 表示是否接受。客户端按 type 区分。generation 在每次加载后加一。固定步长 20 ms，目标发布频率 10 Hz，负载过高时仿真可能落后。帧内 time 为仿真秒，tick 为步数。entities 含 ned、rpy_deg、velocity_ned、指令及 samples 最新采样。imu 50 Hz，gps 与 sonar 5 Hz，dvl 与 radar 10 Hz。采样时间用各自 tick 除以 50。数据流保留最新值，高频采样未全部外发。仅限本机模拟。
-
-执行 python3 -m unittest discover -s tests -v 验证控制、传感器时序、加载失败及 TCP 往返。开发使用独立 Git 仓库，main 保存通过测试的增量，每阶段采用 feature/主题 分支开发，合并后打版本标签。用 git log --oneline --decorate 查看历史。
-
-## 后续开发与验收顺序
-
-|版本|开发目标|验收依据|
-|---|---|---|
-|0.2|Unity 编辑器联调、独立场景和地形加载、海面及预制体|两套地形往返切换无残留，坐标与 Python 对照一致|
-|0.3|装备注册、UAV/UUV 动力学、碰撞和航迹控制|定高、定深、转向与遇障测试，记录误差|
-|0.4|相机和深度图、YOLO、传感器标定及记录回放|时间戳对齐，固定场景复测误差与检测精度|
-|0.5|规划避障和协同任务，PX4 软件在环|统计到达率、最小间距和碰撞率|
-|0.6|实测数据只读接入、时钟同步、Jetson 与硬件在环|测量延迟和断连恢复，分离真实和模拟设备控制权|
-|1.0|虚实联合场景验收|对照实测轨迹、传感器误差及长时间稳定性，再决定退役 Gazebo|
+正式 v0.6.0 仍需 Jetson 实测、硬件在环、设备时钟与坐标标定。v1.0.0 还需同任务实测轨迹、独立标注集、各传感器误差评估和长时间稳定性测试。原 Gazebo 工程保留用于对照。

@@ -42,8 +42,8 @@ class Server:
         while True:
             self.sim.step()
             counter += 1
+            telemetry = self.receiver.read() if self.receiver else []
             if counter % 5 == 0 and (self.clients or self.record):
-                telemetry = self.receiver.read() if self.receiver else []
                 packet = encode(dict(self.sim.frame(), telemetry=telemetry, elapsed=loop.time()-origin))
                 if self.record:
                     self.record.write(packet)
