@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading.Tasks;
+using UnityEngine;
+
+public sealed class SeaView : MonoBehaviour
+{
+    [Serializable] public class Sample { public string sensor; public int tick; }
+    [Serializable] public class Body {
+        public string id, kind;
+        public float[] ned, rpy_deg;
+        public float radius, speed_cmd, heading_cmd;
+        public Sample[] samples;
+    }
+    [Serializable] public class Packet {
+        public string type, world, error;
+        public bool ok, paused;
+        public int generation;
+        public float time, depth;
+        public Body[] entities;
+    }
+    [Serializable] class Drive {
+        public string op = "drive", id;
+        public float speed, heading;
+    }
+    readonly Dictionary<string, GameObject> models = new Dictionary<string, GameObject>();
+    TcpClient client;
+    Packet state;
+    bool stopped;
+    string status = "Connecting", selected;
+    float speed, heading;
+    GameObject floor;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Boot() {
+        if (!FindObjectOfType<SeaView>()) new GameObject("SeaView").AddComponent<SeaView>();
+    }
+
+    async void Start() {
+        Application.runInBackground = true;
+        Camera cam = Camera.main;
+        if (!cam) cam = new GameObject("Camera").AddComponent<Camera>();
+        cam.orthographic = true;
+        cam.orthographicSize = 105;
+        cam.transform.position = new Vector3(0,185,-125);
+        cam.transform.LookAt(Vector3.zero);
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(.05f,.19f,.26f);
+        if (!FindObjectOfType<Light>()) {
+            Light sun = new GameObject("Sun").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.transform.rotation = Quaternion.Euler(50,30,0);
+        }
+        floor = Shape("Seabed", PrimitiveType.Cube, new Color(.08f,.32f,.41f));
+        floor.transform.localScale = new Vector3(1000,1,1000);
+        while (!stopped) {
+            try {
+                using (client = new TcpClient()) {
+                    await client.ConnectAsync("127.0.0.1", 8765);
+                    using (var input = new StreamReader(client.GetStream())) {
+                        while (!stopped) {
+                            string line = await input.ReadLineAsync();
+                            if (stopped || line == null) break;
+                            Packet msg = JsonUtility.FromJson<Packet>(line);
+                            if (msg.type == "state") Draw(msg);
+                            else status = msg.ok ? "Command accepted" : msg.error;
+                        }
+                    }
+                }
+            } catch (Exception e) { if (!stopped) Debug.LogWarning(e.Message); }
+            if (stopped) return;
+            status = "Disconnected - retrying";
+            state = null;
+            await Task.Delay(1500);
+        }
+    }
+
+    GameObject Shape(string id, PrimitiveType shape, Color color) {
+        var go = GameObject.CreatePrimitive(shape);
+        go.name = id;
+        go.transform.SetParent(transform);
+        go.GetComponent<Renderer>().material.color = color;
+        return go;
+    }
+
+    void Draw(Packet msg) {
+        if (state == null || state.generation != msg.generation) {
+            foreach (var go in models.Values) Destroy(go);
+            models.Clear();
+            selected = null;
+            status = "Connected";
+            floor.transform.position = Vector3.down * (msg.depth + .5f);
+        }
+        state = msg;
+        foreach (Body b in msg.entities) {
+            if (!models.TryGetValue(b.id, out GameObject go)) {
+                go = Resources.Load<GameObject>("Models/" + b.kind);
+                if (go) go = Instantiate(go, transform);
+                else {
+                    Color tint = b.kind == "USV" ? Color.cyan : b.kind == "UAV" ? Color.white :
+                        b.kind == "UUV" ? Color.yellow : b.kind == "target" ? Color.red : Color.gray;
+                    go = Shape(b.id, b.kind == "target" ? PrimitiveType.Sphere : PrimitiveType.Cube, tint);
+                    go.transform.localScale = b.radius * (Vehicle(b) ? new Vector3(1,.7f,2.8f) : Vector3.one * 2);
+                }
+                models.Add(b.id, go);
+                if (selected == null && Vehicle(b)) Select(b);
+            }
+            var a = b.rpy_deg;
+            go.transform.SetPositionAndRotation(new Vector3(b.ned[1], -b.ned[2], b.ned[0]),
+                Quaternion.Euler(0,a[2],0) * Quaternion.Euler(-a[1],0,0) * Quaternion.Euler(0,0,-a[0]));
+        }
+    }
+
+    bool Vehicle(Body b) => b.kind == "USV" || b.kind == "UAV" || b.kind == "UUV";
+    void Select(Body b) { selected = b.id; speed = b.speed_cmd; heading = b.heading_cmd; }
+    void Send(string json) {
+        try {
+            byte[] data = Encoding.UTF8.GetBytes(json + "\n");
+            client.GetStream().Write(data, 0, data.Length);
+        } catch (Exception e) { status = e.Message; }
+    }
+    void OnGUI() {
+        GUILayout.BeginArea(new Rect(12,12,250,Screen.height-24), GUI.skin.box);
+        GUILayout.Label(status);
+        if (state != null) {
+            GUILayout.Label($"{state.world}   {state.time:F1} s   {state.depth} m depth");
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Harbor")) Send("{\"op\":\"load\",\"world\":\"harbor\"}");
+            if (GUILayout.Button("Offshore")) Send("{\"op\":\"load\",\"world\":\"offshore\"}");
+            GUILayout.EndHorizontal();
+            if (GUILayout.Button(state.paused ? "Resume" : "Pause"))
+                Send(state.paused ? "{\"op\":\"pause\",\"value\":false}" : "{\"op\":\"pause\",\"value\":true}");
+            foreach (var b in state.entities)
+                if (Vehicle(b) && GUILayout.Button(b.kind + " / " + b.id)) Select(b);
+            foreach (var b in state.entities) {
+                if (b.id != selected) continue;
+                GUILayout.Label($"{selected}  N {b.ned[0]:F1}  E {b.ned[1]:F1}  D {b.ned[2]:F1}");
+                GUILayout.Label($"Speed {speed:F1} m/s");
+                speed = GUILayout.HorizontalSlider(speed,0,12);
+                GUILayout.Label($"Heading {heading:F0} deg");
+                heading = GUILayout.HorizontalSlider(heading,0,360);
+                if (GUILayout.Button("Apply")) Send(JsonUtility.ToJson(new Drive { id=selected, speed=speed, heading=heading }));
+                if (b.samples != null) foreach (var s in b.samples) GUILayout.Label($"{s.sensor}   tick {s.tick}");
+            }
+        }
+        GUILayout.EndArea();
+    }
+    void OnDestroy() { stopped = true; client?.Close(); }
+}
