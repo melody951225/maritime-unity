@@ -18,7 +18,7 @@ public sealed class SeaView : MonoBehaviour
     [Serializable] public class Packet {
         public string type, world, error;
         public bool ok, paused;
-        public int generation;
+        public int generation, tick;
         public float time, depth;
         public Body[] entities;
     }
@@ -125,6 +125,13 @@ public sealed class SeaView : MonoBehaviour
             client.GetStream().Write(data, 0, data.Length);
         } catch (Exception e) { status = e.Message; }
     }
+    public void SaveFrame(){
+        string folder=System.IO.Path.Combine(Application.dataPath,"../../.work/images");
+        string name=$"{state.world}-{state.generation}-{state.tick}-{selected}";
+        Capture.Save(Locate(selected),System.IO.Path.Combine(folder,name));
+        File.WriteAllText(System.IO.Path.Combine(folder,name+".json"),JsonUtility.ToJson(state));
+        status="Saved "+name;
+    }
     void OnGUI() {
         GUILayout.BeginArea(new Rect(12,12,250,Screen.height-24), GUI.skin.box);
         GUILayout.Label(status);
@@ -146,6 +153,7 @@ public sealed class SeaView : MonoBehaviour
                 GUILayout.Label($"Heading {heading:F0} deg");
                 heading = GUILayout.HorizontalSlider(heading,0,360);
                 if (GUILayout.Button("Apply")) Send(JsonUtility.ToJson(new Drive { id=selected, speed=speed, heading=heading }));
+                if (GUILayout.Button("Capture RGB + range")) SaveFrame();
                 if (b.samples != null) foreach (var s in b.samples) GUILayout.Label($"{s.sensor}   tick {s.tick}");
             }
         }

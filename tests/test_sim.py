@@ -56,7 +56,10 @@ class Link(unittest.IsolatedAsyncioTestCase):
             try:
                 await receive("state")
                 await send(op="pause", value=True)
-                self.assertEqual(await receive("state"), await receive("state"))
+                first = await receive("state")
+                second = await receive("state")
+                self.assertGreater(second.pop("elapsed"), first.pop("elapsed"))
+                self.assertEqual(first, second)
                 await send(False, op="drive", id="boat", speed=-1, heading=10)
                 await send(op="load", world="offshore")
                 await send(op="drive", id="escort", heading=25, speed=5)

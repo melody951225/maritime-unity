@@ -12,7 +12,8 @@ def encode(data):
 
 
 class Server:
-    def __init__(self, world="harbor"):
+    def __init__(self, world="harbor", record=None):
+        self.record = record
         self.sim = Simulation(world)
         self.clients = set()
 
@@ -35,13 +36,16 @@ class Server:
 
     async def run(self):
         loop = asyncio.get_running_loop()
-        deadline = loop.time()
+        deadline = origin = loop.time()
         counter = 0
         while True:
             self.sim.step()
             counter += 1
-            if counter % 5 == 0 and self.clients:
-                packet = encode(self.sim.frame())
+            if counter % 5 == 0 and (self.clients or self.record):
+                packet = encode(dict(self.sim.frame(), elapsed=loop.time()-origin))
+                if self.record:
+                    self.record.write(packet)
+                    self.record.flush()
                 for client in self.clients.copy():
                     if client.is_closing():
                         self.clients.discard(client)
@@ -52,7 +56,7 @@ class Server:
 
 
 async def main(args):
-    service = Server(args.world)
+    service = Server(args.world, args.record)
     async with await asyncio.start_server(service.connect, "127.0.0.1", args.port):
         print(f"{args.world} | TCP 127.0.0.1:{args.port} | Ctrl+C to exit", flush=True)
         await service.run()
@@ -60,6 +64,7 @@ async def main(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--record", type=argparse.FileType("xb"))
     parser.add_argument("--world", default="harbor")
     parser.add_argument("--port", type=int, default=8765)
     try:

@@ -25,6 +25,7 @@ public static class Verify {
             var p=view.Locate(b.id).position;
             if(Vector3.Distance(p,new Vector3(b.ned[1],-b.ned[2],b.ned[0]))>.001f){EditorApplication.Exit(4);return;}
         }
+        view.SaveFrame();
         Debug.Log("SEA_CHECK "+state.world+" "+state.entities.Length);
         if(++phase==3){
             SessionState.SetBool("checking",false);
