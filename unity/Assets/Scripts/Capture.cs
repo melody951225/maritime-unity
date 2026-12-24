@@ -10,7 +10,7 @@ public static class Capture {
         camera.enabled=false;
         go.transform.position=platform.position+Vector3.up*4+platform.forward*3;
         go.transform.rotation=Quaternion.LookRotation(platform.forward-Vector3.up*.14f);
-        camera.clearFlags=CameraClearFlags.SolidColor;
+        camera.clearFlags=CameraClearFlags.Skybox;
         camera.backgroundColor=new Color(.55f,.8f,.96f);
         var last=RenderTexture.active;
         var rt=RenderTexture.GetTemporary(640,360,24);

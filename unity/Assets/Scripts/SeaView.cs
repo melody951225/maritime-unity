@@ -37,6 +37,32 @@ public sealed class SeaView : MonoBehaviour
     float speed, heading;
     GameObject floor;
     Coast coast;
+    Seascape sea;
+    Camera cam;
+    int mode=1;
+    public Camera View(int choice){
+        mode=choice;
+        cam.orthographic=mode==0;
+        cam.fieldOfView=44;
+        if(mode==0){
+            cam.transform.position=new Vector3(0,185,-125);
+            cam.transform.LookAt(Vector3.zero);
+        } else if(state!=null){
+            string focus=selected;
+            if(mode==2) foreach(var b in state.entities) if(b.kind=="target"){focus=b.id;break;}
+            if(focus==null)return cam;
+            var obj=Locate(focus);
+            float scale=focus=="buoy"?.56f:1;
+            if(mode==2){
+                cam.transform.position=obj.position+new Vector3(-9,4,-12)*scale;
+                cam.transform.LookAt(obj.position+Vector3.up*1.25f);
+            }else {
+                cam.transform.position=obj.position-obj.forward*11+Vector3.up*5;
+                cam.transform.LookAt(obj.position+obj.forward*5);
+            }
+        }
+        return cam;
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot() {
@@ -46,18 +72,26 @@ public sealed class SeaView : MonoBehaviour
     async void Start() {
         Application.runInBackground = true;
         coast = gameObject.AddComponent<Coast>();
-        Camera cam = Camera.main;
+        sea=gameObject.AddComponent<Seascape>();
+        sea.Init();
+        cam = Camera.main;
         if (!cam) cam = new GameObject("Camera").AddComponent<Camera>();
         cam.orthographic = true;
         cam.orthographicSize = 105;
         cam.transform.position = new Vector3(0,185,-125);
         cam.transform.LookAt(Vector3.zero);
-        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.clearFlags = CameraClearFlags.Skybox;
         cam.backgroundColor = new Color(.05f,.19f,.26f);
         if (!FindObjectOfType<Light>()) {
             Light sun = new GameObject("Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.transform.rotation = Quaternion.Euler(50,30,0);
+        }
+        foreach(var light in FindObjectsOfType<Light>()) if(light.type==LightType.Directional){
+            light.transform.rotation=Quaternion.LookRotation(new Vector3(.48f,-.47f,-.75f));
+            light.color=new Color(1,.94f,.84f);
+            light.intensity=1.15f;
+            light.shadows=LightShadows.Soft;
         }
         floor = Shape("Seabed", PrimitiveType.Cube, new Color(.08f,.32f,.41f));
         floor.transform.localScale = new Vector3(1000,1,1000);
@@ -94,7 +128,7 @@ public sealed class SeaView : MonoBehaviour
 
     public void Draw(Packet msg) {
         if (state == null || state.generation != msg.generation) {
-            foreach (var go in models.Values) Destroy(go);
+            foreach (var go in models.Values) {go.SetActive(false); Destroy(go);}
             models.Clear();
             selected = null;
             status = "Connected";
@@ -102,6 +136,7 @@ public sealed class SeaView : MonoBehaviour
             floor.transform.position = Vector3.down * (msg.depth + .5f);
         }
         state = msg;
+        sea.UpdateSea(msg.time,msg.world=="harbor");
         foreach(var marker in external.Values) marker.SetActive(false);
         if(msg.telemetry != null) foreach(var track in msg.telemetry) {
             if(!external.TryGetValue(track.system,out GameObject marker)) {
@@ -129,6 +164,7 @@ public sealed class SeaView : MonoBehaviour
             go.transform.SetPositionAndRotation(new Vector3(b.ned[1], -b.ned[2], b.ned[0]),
                 Quaternion.Euler(0,a[2],0) * Quaternion.Euler(-a[1],0,0) * Quaternion.Euler(0,0,-a[0]));
         }
+        View(mode);
     }
 
     bool Vehicle(Body b) => b.kind == "USV" || b.kind == "UAV" || b.kind == "UUV";
@@ -153,6 +189,11 @@ public sealed class SeaView : MonoBehaviour
             GUILayout.Label($"{state.world}   {state.time:F1} s   {state.depth} m depth");
             if(state.telemetry!=null) foreach(var track in state.telemetry)
                 GUILayout.Label($"MAV {track.system}   age {track.age:F2} s");
+            GUILayout.BeginHorizontal();
+            if(GUILayout.Button("Map")) View(0);
+            if(GUILayout.Button("Follow")) View(1);
+            if(GUILayout.Button("Target")) View(2);
+            GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Harbor")) Send("{\"op\":\"load\",\"world\":\"harbor\"}");
             if (GUILayout.Button("Offshore")) Send("{\"op\":\"load\",\"world\":\"offshore\"}");

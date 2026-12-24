@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 mkdir -p .work
+source ./gpu.sh
 python3 server.py --record ".work/session-$(date +%s).jsonl" "$@" &
 server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT

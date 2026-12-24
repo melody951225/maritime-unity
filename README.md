@@ -24,7 +24,7 @@ python3 client.py '{"op":"pause","value":false}'
 Python 3.12 配合 requirements.txt。完整验证另需 pymavlink、ultralytics、PyTorch、Xvfb 和项目上层 weights 下的训练权重。可用 UNITY_EDITOR 指定编辑器。PX4_BUILD 指向包含 bin/px4 与 etc 的 SITL 构建目录。本机在 .work/px4 副本构建 px4_sitl_default，关闭了 Gazebo 插件与桥接，使用 SIH 10040。该目录未提交 Git。
 
 - python3 -m unittest discover -s tests -v 检查控制、传感器、绕障、通信、轨迹偏移与回放。
-- bash verify_unity.sh 用独立服务和软件渲染验证三次场景加载、坐标及图像采集。执行前关闭同项目的 Unity 编辑器。
+- bash verify_unity.sh 用独立服务验证三次场景加载、坐标及图像采集。有 NVIDIA 显卡及显示器时优先使用独显，SEA_GPU=software bash verify_unity.sh 可强制软件验证。执行前关闭同项目的 Unity 编辑器。
 - bash verify_all.sh 加入 PX4 SIH 与 CPU 推理。测试时保持 UDP 14540 与 TCP 18765 空闲。日志位于 .work。实测 10 项测试通过，Unity 收到遥测后依次核对 6、4、6 个实体。详情见 validation/run.log。
 - bash sitl.sh 启动独立模拟飞控。另开终端执行 bash run.sh --mavlink 14540。紫色标记表示只读 LOCAL_POSITION_NED，按发送端局部原点显示，超过两秒无数据将隐藏。PX4 未接管仿真控制。仅接收本机 UDP，外部设备需先转发至本机。
 - 停止实时服务后执行 python3 replay.py 录制文件，Unity 连接后按采集间隔播放。回放期间只观察，操作前切回实时服务。
@@ -38,3 +38,5 @@ v0.2.0 对应 Unity 场景，v0.3.0 对应运动与碰撞，v0.4.0 对应相机�
 正式 v0.6.0 仍需 Jetson 实测、硬件在环、设备时钟与坐标标定。v1.0.0 还需同任务实测轨迹、独立标注集、各传感器误差评估和长时间稳定性测试。原 Gazebo 工程保留用于对照。
 
 运行 python3 endurance.py 进行加速仿真回归。本机 147.23 秒完成 600 秒仿真、5 次重载及 6000 帧 JSON 有限数值、步号与实体数检查。该测试范围为 Python 核心，未覆盖 Unity 长时间运行。
+
+场景更新后默认跟随所选装备。Map 切回俯视，Follow 跟随，Target 查看场景首个目标。港区为双层客船和岸吊，远海为浮标。波浪跟随仿真时间。海面视觉起伏不改变水动力与测距平面。按 ID 为 buoy、dock、reef 匹配内置特例。海岸地貌为程序生成，尚未对应实测海图。
