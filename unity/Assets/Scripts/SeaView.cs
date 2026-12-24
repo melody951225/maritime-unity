@@ -33,6 +33,7 @@ public sealed class SeaView : MonoBehaviour
     string status = "Connecting", selected;
     float speed, heading;
     GameObject floor;
+    Coast coast;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot() {
@@ -41,6 +42,7 @@ public sealed class SeaView : MonoBehaviour
 
     async void Start() {
         Application.runInBackground = true;
+        coast = gameObject.AddComponent<Coast>();
         Camera cam = Camera.main;
         if (!cam) cam = new GameObject("Camera").AddComponent<Camera>();
         cam.orthographic = true;
@@ -59,7 +61,7 @@ public sealed class SeaView : MonoBehaviour
         while (!stopped) {
             try {
                 using (client = new TcpClient()) {
-                    await client.ConnectAsync("127.0.0.1", 8765);
+                    await client.ConnectAsync("127.0.0.1", int.Parse(Environment.GetEnvironmentVariable("SEA_PORT") ?? "8765"));
                     using (var input = new StreamReader(client.GetStream())) {
                         while (!stopped) {
                             string line = await input.ReadLineAsync();
@@ -86,12 +88,13 @@ public sealed class SeaView : MonoBehaviour
         return go;
     }
 
-    void Draw(Packet msg) {
+    public void Draw(Packet msg) {
         if (state == null || state.generation != msg.generation) {
             foreach (var go in models.Values) Destroy(go);
             models.Clear();
             selected = null;
             status = "Connected";
+            coast.Load(msg.world);
             floor.transform.position = Vector3.down * (msg.depth + .5f);
         }
         state = msg;
@@ -102,8 +105,8 @@ public sealed class SeaView : MonoBehaviour
                 else {
                     Color tint = b.kind == "USV" ? Color.cyan : b.kind == "UAV" ? Color.white :
                         b.kind == "UUV" ? Color.yellow : b.kind == "target" ? Color.red : Color.gray;
-                    go = Shape(b.id, b.kind == "target" ? PrimitiveType.Sphere : PrimitiveType.Cube, tint);
-                    go.transform.localScale = b.radius * (Vehicle(b) ? new Vector3(1,.7f,2.8f) : Vector3.one * 2);
+                    go = coast.Model(b,tint);
+                    
                 }
                 models.Add(b.id, go);
                 if (selected == null && Vehicle(b)) Select(b);
@@ -116,7 +119,7 @@ public sealed class SeaView : MonoBehaviour
 
     bool Vehicle(Body b) => b.kind == "USV" || b.kind == "UAV" || b.kind == "UUV";
     void Select(Body b) { selected = b.id; speed = b.speed_cmd; heading = b.heading_cmd; }
-    void Send(string json) {
+    public void Send(string json) {
         try {
             byte[] data = Encoding.UTF8.GetBytes(json + "\n");
             client.GetStream().Write(data, 0, data.Length);
@@ -148,5 +151,7 @@ public sealed class SeaView : MonoBehaviour
         }
         GUILayout.EndArea();
     }
+    public Packet Latest => state;
+    public Transform Locate(string id) => models[id].transform;
     void OnDestroy() { stopped = true; client?.Close(); }
 }
