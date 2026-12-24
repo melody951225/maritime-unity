@@ -1,0 +1,11 @@
+{
+  "depth": 35,
+  "entities": [
+    {"id":"boat","kind":"USV","ned":[-42,-15,0],"speed":3,"heading":15,"sensors":["gps","imu","radar"]},
+    {"id":"air","kind":"UAV","ned":[-30,30,-24],"speed":2,"heading":335,"sensors":["gps","imu"]},
+    {"id":"sub","kind":"UUV","ned":[-35,10,8],"speed":1,"sensors":["imu","dvl","sonar"]},
+    {"id":"ferry","kind":"target","ned":[30,28,0],"speed":0.6,"heading":270,"radius":4},
+    {"id":"dock","kind":"obstacle","ned":[18,-30,0],"radius":9},
+    {"id":"reef","kind":"obstacle","ned":[25,12,8],"radius":5}
+  ]
+}

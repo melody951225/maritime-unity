@@ -1,0 +1,9 @@
+{
+  "depth": 80,
+  "entities": [
+    {"id":"boat","kind":"USV","ned":[0,-52,0],"heading":90,"speed":4,"sensors":["gps","radar"]},
+    {"id":"escort","kind":"USV","ned":[-22,-46,0],"heading":90,"speed":3,"sensors":["imu","radar"]},
+    {"id":"buoy","kind":"target","ned":[26,30,0],"radius":2},
+    {"id":"island","kind":"obstacle","ned":[-42,32,0],"radius":13}
+  ]
+}
