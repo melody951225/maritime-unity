@@ -1,0 +1,72 @@
+{
+  "name": "Torpedo_01",
+  "kind": "UUV",
+  "model": "UUV/Torpedo_01",
+  "geometry": {
+    "length": 3.6,
+    "width": 0.8,
+    "height": 1
+  },
+  "physics": {
+    "mass": 85
+  },
+  "dynamics": {
+    "type": "reduced_uuv",
+    "acceleration": 1.4,
+    "yaw_rate": 0.55,
+    "drag": 3
+  },
+  "sensors": [
+    "imu",
+    "sonar",
+    "dvl"
+  ],
+  "mounts": [
+    {
+      "name": "sonar",
+      "offset": [
+        1.8,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "dvl",
+      "offset": [
+        0,
+        0,
+        0.5
+      ]
+    }
+  ],
+  "cameras": [
+    {
+      "name": "front",
+      "offset": [
+        1.9000000000000001,
+        0,
+        0
+      ],
+      "rpy_deg": [
+        0,
+        -6,
+        0
+      ],
+      "fov": 65
+    },
+    {
+      "name": "aft",
+      "offset": [
+        -1.9000000000000001,
+        0,
+        0
+      ],
+      "rpy_deg": [
+        0,
+        -8,
+        180
+      ],
+      "fov": 78
+    }
+  ]
+}

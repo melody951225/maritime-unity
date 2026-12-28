@@ -76,7 +76,9 @@ public sealed partial class SeaView {
     }
     void FindFiles(){
         Directory.CreateDirectory(Folder);
-        files=Directory.GetFiles(Folder,"*.jsonl").OrderByDescending(File.GetLastWriteTimeUtc).ToArray();
+        files=Directory.GetFiles(Folder,"*.jsonl")
+            .Concat(Directory.GetDirectories(Folder,"batch-*").SelectMany(d=>Directory.GetFiles(d,"*.jsonl")))
+            .OrderByDescending(File.GetLastWriteTimeUtc).ToArray();
         fileIndex=0;
     }
     public string ExportData(){

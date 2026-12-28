@@ -1,11 +1,298 @@
 {
+  "terrain": "harbor",
   "depth": 35,
   "entities": [
-    {"id":"boat","kind":"USV","ned":[-42,-15,0],"speed":3,"heading":15,"sensors":["gps","imu","radar"]},
-    {"id":"air","kind":"UAV","ned":[-30,30,-24],"speed":2,"heading":335,"sensors":["gps","imu"]},
-    {"id":"sub","kind":"UUV","ned":[-35,10,8],"speed":1,"sensors":["imu","dvl","sonar"]},
-    {"id":"ferry","kind":"target","ned":[30,28,0],"speed":0.6,"heading":270,"radius":4},
-    {"id":"dock","kind":"obstacle","ned":[18,-30,0],"radius":9},
-    {"id":"reef","kind":"obstacle","ned":[25,12,8],"radius":5}
+    {
+      "id": "boat",
+      "ned": [
+        -42,
+        -15,
+        0
+      ],
+      "speed": 3,
+      "heading": 15,
+      "sensors": [
+        "gps",
+        "imu",
+        "radar"
+      ],
+      "platform": "usv/monohull_01"
+    },
+    {
+      "id": "air",
+      "ned": [
+        -30,
+        30,
+        -24
+      ],
+      "speed": 2,
+      "heading": 335,
+      "sensors": [
+        "gps",
+        "imu"
+      ],
+      "platform": "uav/quadrotor_01"
+    },
+    {
+      "id": "sub",
+      "ned": [
+        -35,
+        10,
+        8
+      ],
+      "speed": 1,
+      "sensors": [
+        "imu",
+        "dvl",
+        "sonar"
+      ],
+      "platform": "uuv/torpedo_01",
+      "radius": 2
+    },
+    {
+      "id": "ferry",
+      "kind": "target",
+      "ned": [
+        30,
+        28,
+        0
+      ],
+      "speed": 0.6,
+      "heading": 270,
+      "radius": 4
+    },
+    {
+      "id": "dock",
+      "kind": "obstacle",
+      "model": "Obstacles/Pier",
+      "ned": [
+        18,
+        -30,
+        0
+      ],
+      "collision": {
+        "type": "box",
+        "length": 5,
+        "width": 14,
+        "height": 6
+      },
+      "perception": {
+        "material": "wood"
+      }
+    },
+    {
+      "id": "reef",
+      "kind": "obstacle",
+      "ned": [
+        25,
+        12,
+        8
+      ],
+      "radius": 5
+    },
+    {
+      "id": "quay",
+      "kind": "obstacle",
+      "model": "Obstacles/Quay",
+      "ned": [
+        15,
+        110,
+        0
+      ],
+      "collision": {
+        "type": "box",
+        "length": 210,
+        "width": 70,
+        "height": 5,
+        "offset": [
+          0,
+          0,
+          1
+        ]
+      },
+      "perception": {
+        "material": "concrete"
+      }
+    },
+    {
+      "id": "warehouse_0",
+      "kind": "obstacle",
+      "model": "Obstacles/Warehouse",
+      "ned": [
+        -60,
+        114,
+        -6.5
+      ],
+      "collision": {
+        "type": "box",
+        "length": 25,
+        "width": 33,
+        "height": 10
+      },
+      "perception": {
+        "material": "metal"
+      }
+    },
+    {
+      "id": "warehouse_1",
+      "kind": "obstacle",
+      "model": "Obstacles/Warehouse",
+      "ned": [
+        -29,
+        114,
+        -6.5
+      ],
+      "collision": {
+        "type": "box",
+        "length": 25,
+        "width": 33,
+        "height": 10
+      },
+      "perception": {
+        "material": "metal"
+      }
+    },
+    {
+      "id": "warehouse_2",
+      "kind": "obstacle",
+      "model": "Obstacles/Warehouse",
+      "ned": [
+        2,
+        114,
+        -6.5
+      ],
+      "collision": {
+        "type": "box",
+        "length": 25,
+        "width": 33,
+        "height": 10
+      },
+      "perception": {
+        "material": "metal"
+      }
+    },
+    {
+      "id": "warehouse_3",
+      "kind": "obstacle",
+      "model": "Obstacles/Warehouse",
+      "ned": [
+        33,
+        114,
+        -6.5
+      ],
+      "collision": {
+        "type": "box",
+        "length": 25,
+        "width": 33,
+        "height": 10
+      },
+      "perception": {
+        "material": "metal"
+      }
+    },
+    {
+      "id": "warehouse_4",
+      "kind": "obstacle",
+      "model": "Obstacles/Warehouse",
+      "ned": [
+        64,
+        114,
+        -6.5
+      ],
+      "collision": {
+        "type": "box",
+        "length": 25,
+        "width": 33,
+        "height": 10
+      },
+      "perception": {
+        "material": "metal"
+      }
+    },
+    {
+      "id": "warehouse_5",
+      "kind": "obstacle",
+      "model": "Obstacles/Warehouse",
+      "ned": [
+        95,
+        114,
+        -6.5
+      ],
+      "collision": {
+        "type": "box",
+        "length": 25,
+        "width": 33,
+        "height": 10
+      },
+      "perception": {
+        "material": "metal"
+      }
+    },
+    {
+      "id": "cape",
+      "kind": "obstacle",
+      "model": "Obstacles/Island",
+      "ned": [
+        160,
+        -115,
+        0
+      ],
+      "collision": {
+        "type": "cylinder",
+        "radius": 60,
+        "height": 44
+      },
+      "perception": {
+        "material": "rock"
+      }
+    },
+    {
+      "id": "crane_0",
+      "kind": "obstacle",
+      "model": "Obstacles/Crane",
+      "ned": [
+        -60,
+        74,
+        -13
+      ],
+      "collision": {
+        "type": "box",
+        "length": 7,
+        "width": 36,
+        "height": 23
+      }
+    },
+    {
+      "id": "crane_1",
+      "kind": "obstacle",
+      "model": "Obstacles/Crane",
+      "ned": [
+        2,
+        74,
+        -13
+      ],
+      "collision": {
+        "type": "box",
+        "length": 7,
+        "width": 36,
+        "height": 23
+      }
+    },
+    {
+      "id": "crane_2",
+      "kind": "obstacle",
+      "model": "Obstacles/Crane",
+      "ned": [
+        64,
+        74,
+        -13
+      ],
+      "collision": {
+        "type": "box",
+        "length": 7,
+        "width": 36,
+        "height": 23
+      }
+    }
   ]
 }

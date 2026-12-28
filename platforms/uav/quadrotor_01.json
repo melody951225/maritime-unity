@@ -1,0 +1,69 @@
+{
+  "name": "Quadrotor_01",
+  "kind": "UAV",
+  "model": "UAV/Quadrotor_01",
+  "geometry": {
+    "length": 1.6,
+    "width": 1.6,
+    "height": 0.6
+  },
+  "physics": {
+    "mass": 2
+  },
+  "dynamics": {
+    "type": "reduced_uav",
+    "acceleration": 5,
+    "yaw_rate": 1.6,
+    "drag": 0.035
+  },
+  "sensors": [
+    "gps",
+    "imu",
+    "lidar"
+  ],
+  "mounts": [
+    {
+      "name": "lidar",
+      "offset": [
+        0,
+        0,
+        0.4
+      ],
+      "rpy_deg": [
+        0,
+        -20,
+        0
+      ]
+    }
+  ],
+  "cameras": [
+    {
+      "name": "front",
+      "offset": [
+        0.9,
+        0,
+        0
+      ],
+      "rpy_deg": [
+        0,
+        -6,
+        0
+      ],
+      "fov": 65
+    },
+    {
+      "name": "aft",
+      "offset": [
+        -0.9,
+        0,
+        0
+      ],
+      "rpy_deg": [
+        0,
+        -8,
+        180
+      ],
+      "fov": 78
+    }
+  ]
+}

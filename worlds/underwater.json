@@ -1,9 +1,171 @@
 {
+  "terrain": "underwater",
   "depth": 55,
-  "environment": {"visibility": 85},
+  "environment": {
+    "visibility": 85
+  },
   "entities": [
-    {"id":"sub","kind":"UUV","ned":[0,0,15],"speed":1,"sensors":["imu","dvl","sonar"]},
-    {"id":"reef","kind":"obstacle","ned":[38,4,16],"radius":7},
-    {"id":"marker","kind":"target","ned":[65,-15,16],"radius":2}
+    {
+      "id": "sub",
+      "ned": [
+        0,
+        0,
+        15
+      ],
+      "speed": 1,
+      "sensors": [
+        "imu",
+        "dvl",
+        "sonar"
+      ],
+      "platform": "uuv/torpedo_01"
+    },
+    {
+      "id": "reef",
+      "kind": "obstacle",
+      "ned": [
+        38,
+        4,
+        16
+      ],
+      "radius": 7
+    },
+    {
+      "id": "marker",
+      "kind": "target",
+      "ned": [
+        65,
+        -15,
+        16
+      ],
+      "radius": 2
+    },
+    {
+      "id": "ridge_0",
+      "kind": "obstacle",
+      "model": "Obstacles/Island",
+      "ned": [
+        -36,
+        42,
+        48.0
+      ],
+      "collision": {
+        "type": "cylinder",
+        "radius": 9,
+        "height": 14
+      },
+      "perception": {
+        "material": "rock"
+      }
+    },
+    {
+      "id": "ridge_1",
+      "kind": "obstacle",
+      "model": "Obstacles/Island",
+      "ned": [
+        -18,
+        40,
+        45.0
+      ],
+      "collision": {
+        "type": "cylinder",
+        "radius": 9,
+        "height": 20
+      },
+      "perception": {
+        "material": "rock"
+      }
+    },
+    {
+      "id": "ridge_2",
+      "kind": "obstacle",
+      "model": "Obstacles/Island",
+      "ned": [
+        0,
+        38,
+        42.0
+      ],
+      "collision": {
+        "type": "cylinder",
+        "radius": 9,
+        "height": 26
+      },
+      "perception": {
+        "material": "rock"
+      }
+    },
+    {
+      "id": "ridge_3",
+      "kind": "obstacle",
+      "model": "Obstacles/Island",
+      "ned": [
+        18,
+        36,
+        39.0
+      ],
+      "collision": {
+        "type": "cylinder",
+        "radius": 9,
+        "height": 32
+      },
+      "perception": {
+        "material": "rock"
+      }
+    },
+    {
+      "id": "ridge_4",
+      "kind": "obstacle",
+      "model": "Obstacles/Island",
+      "ned": [
+        36,
+        34,
+        36.0
+      ],
+      "collision": {
+        "type": "cylinder",
+        "radius": 9,
+        "height": 38
+      },
+      "perception": {
+        "material": "rock"
+      }
+    },
+    {
+      "id": "ridge_5",
+      "kind": "obstacle",
+      "model": "Obstacles/Island",
+      "ned": [
+        54,
+        32,
+        33.0
+      ],
+      "collision": {
+        "type": "cylinder",
+        "radius": 9,
+        "height": 44
+      },
+      "perception": {
+        "material": "rock"
+      }
+    },
+    {
+      "id": "pipeline",
+      "kind": "obstacle",
+      "model": "Obstacles/Pipeline",
+      "ned": [
+        0,
+        -24,
+        54
+      ],
+      "collision": {
+        "type": "box",
+        "length": 115,
+        "width": 2,
+        "height": 2
+      },
+      "perception": {
+        "material": "steel"
+      }
+    }
   ]
 }

@@ -33,7 +33,9 @@ class RadarSensor:
         update_rate: float = 10.0,
         range_noise_stddev: float = 0.5,
         angle_noise_stddev: float = 0.1,
+        rng=None,
     ):
+        self.rng = rng if rng is not None else np.random.default_rng()
         self.name = name
         self.max_range = max_range
         self.min_range = min_range
@@ -78,6 +80,7 @@ class RadarSensor:
         radar_orientation: np.ndarray,
         target_positions: List[np.ndarray],
         target_rcs: Optional[List[float]] = None,
+        render_ppi: bool = True,
     ) -> list:
         """
         执行一次雷达扫描
@@ -130,13 +133,13 @@ class RadarSensor:
                 continue
             if snr_db < 10:
                 detection_probability = 1.0 / (1.0 + np.exp(-0.5 * (snr_db - 5)))
-                if np.random.random() > detection_probability:
+                if self.rng.random() > detection_probability:
                     continue
 
             # 添加噪声
-            measured_range = distance + np.random.normal(0, self.range_noise_stddev)
-            measured_azimuth = azimuth + np.random.normal(0, self.angle_noise_stddev)
-            measured_elevation = elevation + np.random.normal(0, self.angle_noise_stddev)
+            measured_range = distance + self.rng.normal(0, self.range_noise_stddev)
+            measured_azimuth = azimuth + self.rng.normal(0, self.angle_noise_stddev)
+            measured_elevation = elevation + self.rng.normal(0, self.angle_noise_stddev)
 
             # 反算位置 (极坐标 -> 笛卡尔坐标)
             r_cos_el = measured_range * np.cos(measured_elevation)
@@ -157,7 +160,8 @@ class RadarSensor:
             self.detections.append(detection)
 
         # 更新 PPI 数据
-        self._update_ppi(radar_position, radar_orientation, target_positions)
+        if render_ppi:
+            self._update_ppi(radar_position, radar_orientation, target_positions)
 
         return self.detections
 
@@ -184,7 +188,7 @@ class RadarSensor:
 
         # 添加海杂波
         if self.sea_clutter_level > 0:
-            clutter = np.random.exponential(self.sea_clutter_level, self.ppi_data.shape)
+            clutter = self.rng.exponential(self.sea_clutter_level, self.ppi_data.shape)
             # 近距离杂波更强
             range_weights = np.exp(-np.arange(self.num_range_bins) * self.range_resolution / 1000.0)
             clutter *= range_weights[np.newaxis, :]

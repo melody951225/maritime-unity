@@ -86,8 +86,7 @@ public sealed partial class SeaView {
             lens.clearFlags=CameraClearFlags.Skybox;
         }
         var t=Locate(selected);
-        lens.transform.position=t.position+Vector3.up*4+t.forward*3;
-        lens.transform.rotation=Quaternion.LookRotation(t.forward-Vector3.up*.14f);
+        Capture.Align(lens,t,ActiveCamera());
         lens.Render();
         rendered=state;
         renderedId=selected;
@@ -109,8 +108,8 @@ public sealed partial class SeaView {
         else GUI.Label(r,"   RGB  /  "+(muted.Contains(selected)?"OFF":"Waiting"));
     }
     void Scope(Rect r,Sample s){
-        bool fan=s.sensor=="sonar";
-        float angle=fan?s.fov/2:Mathf.PI;
+        bool fan=s.sensor=="sonar" && s.fov<=Mathf.PI;
+        float angle=s.fov>0?s.fov/2:Mathf.PI;
         float radius=Mathf.Min(r.width*.46f,r.height*(fan?.81f:.43f));
         var center=new Vector2(r.x+r.width*.5f,r.y+r.height*(fan?.91f:.5f));
         Vector2 Point(float a,float d)=>center+new Vector2(Mathf.Sin(a),-Mathf.Cos(a))*d;
@@ -212,7 +211,7 @@ public sealed partial class SeaView {
         if(active)Fill(new Rect(r.x+3,r.yMax-3,r.width-6,2),aqua);
         return hit;
     }
-    static readonly string[] feeds={"radar","RGB","sonar"}, instruments={"gps","imu","dvl"};
+    static readonly string[] feeds={"radar","RGB","sonar","lidar"}, instruments={"gps","imu","dvl"};
     [Serializable] class AlgorithmCommand { public string op="algorithm", action, name; }
     void Algorithm(string action,string name=null){
         if(Reviewing)return;
@@ -232,8 +231,8 @@ public sealed partial class SeaView {
     void Bank(Rect r,string[] channels,ref string choice,bool upper,string[] devices){
         bool Has(string name)=>name=="RGB"||devices.Contains(name);
         if(!Has(choice))choice=channels.FirstOrDefault(Has);
-        float w=r.width/3;
-        for(int i=0;i<3;i++){
+        float w=r.width/channels.Length;
+        for(int i=0;i<channels.Length;i++){
             string name=channels[i];
             GUI.enabled=Has(name);
             if(Key(new Rect(r.x+i*w,r.y,w-2,30),name.ToUpperInvariant(),choice==name)){
@@ -247,6 +246,11 @@ public sealed partial class SeaView {
         if(GUI.Button(new Rect(r.x,r.y+35,152,25),off?"OFF  /  Enable":"ON  /  Disable"))Toggle(choice,off);
         GUI.enabled=true;
         if(GUI.Button(new Rect(r.xMax-95,r.y+35,95,25),"Enlarge"))Expand(upper?"Feed":"Data");
+        if(choice=="RGB" && current.cameras?.Length>1 &&
+           GUI.Button(new Rect(r.x+155,r.y+35,r.width-255,25),ActiveCamera().name+" >")){
+            cameraIndex=(cameraIndex+1)%current.cameras.Length;
+            rendered=null;
+        }
         var content=new Rect(r.x,r.y+65,r.width,r.height-65);
         if(upper)ShowFeed(content);else Details(current,content);
     }

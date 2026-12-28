@@ -7,6 +7,11 @@
     "type": {"const": "state"},
     "protocol": {"type": "integer", "const": 1},
     "world": {"type": "string"},
+    "worlds": {"type":"array","items":{"type":"string"},"uniqueItems":true},
+    "terrain": {"enum":["harbor","offshore","islands","underwater","custom"]},
+    "prefab": {"type":"string"},
+    "depth": {"type":"number","minimum":1},
+    "seed": {"type":"integer","minimum":0,"maximum":2147483647},
     "generation": {"type": "integer", "minimum": 0},
     "tick": {"type": "integer", "minimum": 0},
     "time": {"type": "number"},
@@ -28,6 +33,24 @@
         "current_direction": {"type": "number"}, "visibility": {"type": "number"}
       }
     },
+    "vec3": {"type":"array","minItems":3,"maxItems":3,"items":{"type":"number"}},
+    "mount": {
+      "type":"object","required":["name","offset","rpy_deg"],
+      "properties":{
+        "name":{"type":"string"}, "offset":{"$ref":"#/$defs/vec3"},
+        "rpy_deg":{"$ref":"#/$defs/vec3"}, "fov":{"type":"number"},
+        "range":{"type":"number"}, "beams":{"type":"integer"}
+      }
+    },
+    "collision": {
+      "type":"object", "required":["type","offset"],
+      "properties":{"offset":{"$ref":"#/$defs/vec3"}},
+      "oneOf":[
+        {"properties":{"type":{"const":"box"}},"required":["length","width","height"]},
+        {"properties":{"type":{"const":"sphere"}},"required":["radius"]},
+        {"properties":{"type":{"const":"cylinder"}},"required":["radius","height"]}
+      ]
+    },
     "entity": {
       "type": "object",
       "required": ["id", "kind", "ned", "rpy_deg", "dynamics", "samples"],
@@ -35,6 +58,12 @@
         "id": {"type": "string"}, "kind": {"type": "string"},
         "ned": {"type": "array", "minItems": 3, "maxItems": 3},
         "rpy_deg": {"type": "array", "minItems": 3, "maxItems": 3},
+        "platform":{"type":"string"}, "model":{"type":"string"},
+        "embedded":{"type":"boolean"}, "geometry":{"type":"object"},
+        "collision":{"$ref":"#/$defs/collision"},
+        "perception":{"type":"object","required":["material","rcs","reflectivity","radar_visible","sonar_visible","lidar_visible"]},
+        "mounts":{"type":"array","items":{"$ref":"#/$defs/mount"}},
+        "cameras":{"type":"array","items":{"$ref":"#/$defs/mount"}},
         "path_ne": {"type": "array"},
         "dynamics": {"type": "object", "required": ["model", "eta", "nu"]},
         "samples": {"type": "array"}

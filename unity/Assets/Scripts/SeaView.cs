@@ -10,6 +10,23 @@ public sealed partial class SeaView : MonoBehaviour
 {
     [Serializable] public class Pair { public string label,unit; public double measured,truth; }
     [Serializable] public class Hit { public string target; public float range,azimuth,true_range,true_azimuth; }
+    [Serializable] public class CollisionData {
+        public string type;
+        public float radius,length,width,height;
+        public float[] offset;
+    }
+    [Serializable] public class GeometryData { public float length,width,height,draft; }
+    [Serializable] public class PerceptionData {
+        public string material;
+        public float rcs,reflectivity;
+        public bool radar_visible,sonar_visible,lidar_visible;
+    }
+    [Serializable] public class MountData {
+        public string name;
+        public float range,fov;
+        public int beams;
+        public float[] offset,rpy_deg;
+    }
     [Serializable] public class Sample {
         public string sensor;
         public int tick,num_satellites;
@@ -19,10 +36,15 @@ public sealed partial class SeaView : MonoBehaviour
         public Hit[] detections;
     }
     [Serializable] public class Body {
-        public string id, kind, mission;
+        public string id, kind, mission,model,platform;
         public float[] ned, rpy_deg;
         public float radius, level_cmd, speed_cmd, heading_cmd;
         public float[] path_ne;
+        public bool embedded;
+        public CollisionData collision;
+        public GeometryData geometry;
+        public PerceptionData perception;
+        public MountData[] mounts,cameras;
         public Sample[] samples;
         public string[] devices,disabled;
     }
@@ -32,8 +54,10 @@ public sealed partial class SeaView : MonoBehaviour
     [Serializable] public class AlgorithmState { public string name, error; public bool running; }
     [Serializable] public class Track { public int system; public float[] ned; public float age; }
     readonly Dictionary<int, GameObject> external = new Dictionary<int,GameObject>();
+    public const int ProxyLayer = 30;
     [Serializable] public class Packet {
-        public string type, world, error;
+        public string[] worlds;
+        public string type, world, terrain, prefab, error;
         public bool ok, paused;
         public int generation, tick;
         public float time, depth;
@@ -52,6 +76,7 @@ public sealed partial class SeaView : MonoBehaviour
         public float speed, heading;
     }
     readonly Dictionary<string, GameObject> models = new Dictionary<string, GameObject>();
+    readonly Dictionary<string, Transform> proxies = new Dictionary<string, Transform>();
     readonly Dictionary<string, LineRenderer> routes = new Dictionary<string, LineRenderer>();
     Material routeMaterial;
     TcpClient client;
@@ -118,6 +143,7 @@ public sealed partial class SeaView : MonoBehaviour
             light.shadows=LightShadows.Soft;
         }
         floor = Shape("Seabed", PrimitiveType.Cube, new Color(.08f,.32f,.41f));
+        floor.layer=ProxyLayer;
         floor.transform.localScale = new Vector3(1000,1,1000);
         while (!stopped) {
             try {
@@ -156,15 +182,17 @@ public sealed partial class SeaView : MonoBehaviour
             foreach (var go in models.Values) {go.SetActive(false); Destroy(go);}
             foreach (var line in routes.Values) Destroy(line.gameObject);
             resetScene=false;
-            models.Clear();
+            models.Clear(); proxies.Clear();
             routes.Clear();
             selected = null;
+            worldIndex=Array.IndexOf(msg.worlds??Array.Empty<string>(),msg.world);
             status = "Connected";
-            coast.Load(msg.world);
+            coast.Load(msg.prefab ?? msg.world,msg.terrain ?? msg.world);
             floor.transform.position = Vector3.down * (msg.depth + .5f);
         }
         state = msg;
-        sea.UpdateSea(msg.time,msg.world=="harbor");
+        RenderSettings.fogDensity=2f/Mathf.Max(10,msg.environment?.visibility??565);
+        sea.UpdateSea(msg.time,(msg.terrain ?? msg.world)=="harbor");
         foreach(var marker in external.Values) marker.SetActive(false);
         if(msg.telemetry != null) foreach(var track in msg.telemetry) {
             if(!external.TryGetValue(track.system,out GameObject marker)) {
@@ -177,20 +205,14 @@ public sealed partial class SeaView : MonoBehaviour
         }
         foreach (Body b in msg.entities) {
             if (!models.TryGetValue(b.id, out GameObject go)) {
-                go = Resources.Load<GameObject>("Models/" + b.kind);
-                if (go) go = Instantiate(go, transform);
-                else {
-                    Color tint = b.kind == "USV" ? Color.cyan : b.kind == "UAV" ? Color.white :
-                        b.kind == "UUV" ? Color.yellow : b.kind == "target" ? Color.red : Color.gray;
-                    go = coast.Model(b,tint);
-                    
-                }
+                go = BuildBody(b);
                 models.Add(b.id, go);
                 if (selected == null && Vehicle(b)) Select(b);
             }
             var a = b.rpy_deg;
             go.transform.SetPositionAndRotation(new Vector3(b.ned[1], -b.ned[2], b.ned[0]),
                 Quaternion.Euler(0,a[2],0) * Quaternion.Euler(-a[1],0,0) * Quaternion.Euler(0,0,-a[0]));
+            if(proxies.TryGetValue(b.id,out var proxy))proxy.rotation=Quaternion.Euler(0,a[2],0);
             DrawRoute(b);
         }
         View(mode);
@@ -201,6 +223,7 @@ public sealed partial class SeaView : MonoBehaviour
             var go=new GameObject("Route / "+b.id);
             go.transform.SetParent(transform,false);
             line=go.AddComponent<LineRenderer>();
+            go.layer=2;
             line.useWorldSpace=true;
             line.widthMultiplier=.22f;
             line.material=routeMaterial ?? (routeMaterial=new Material(Shader.Find("Unlit/Color")));
@@ -220,7 +243,7 @@ public sealed partial class SeaView : MonoBehaviour
 
     bool Vehicle(Body b) => b.kind == "USV" || b.kind == "UAV" || b.kind == "UUV";
     void Select(Body b) {
-        selected=b.id; speed=b.speed_cmd; heading=b.heading_cmd; level=b.level_cmd;
+        cameraIndex=0; selected=b.id; speed=b.speed_cmd; heading=b.heading_cmd; level=b.level_cmd;
         tab=channel=expanded=null;
         scroll=Vector2.zero;
         feed="RGB";
@@ -235,8 +258,8 @@ public sealed partial class SeaView : MonoBehaviour
     }
     public void SaveFrame(){
         string folder=System.IO.Path.Combine(Application.dataPath,"../../.work/images");
-        string name=$"{state.world}-{state.generation}-{state.tick}-{selected}";
-        Capture.Save(Locate(selected),System.IO.Path.Combine(folder,name));
+        string name=$"{state.world}-{state.generation}-{state.tick}-{selected}-{ActiveCamera()?.name}";
+        Capture.Save(Locate(selected),ActiveCamera(),System.IO.Path.Combine(folder,name));
         File.WriteAllText(System.IO.Path.Combine(folder,name+".json"),JsonUtility.ToJson(state));
         status="Saved "+name;
     }
@@ -261,20 +284,31 @@ public sealed partial class SeaView : MonoBehaviour
         level=b.kind=="UAV"?Mathf.Clamp(level,-10000,-.1f):Mathf.Clamp(level,.1f,state.depth);
         Send(JsonUtility.ToJson(new VerticalDrive{id=b.id,speed=speed,heading=heading,down=level}));
     }
+    int worldIndex;
     Vector2 sideScroll, leftScroll;
     void Controls(){
         Fill(new Rect(0,0,Left,Bottom),ink);
         GUI.BeginGroup(new Rect(10,10,Left-20,Bottom-20));
-        float w=Left-20;
-        leftScroll=GUI.BeginScrollView(new Rect(0,0,w,Bottom-20),leftScroll,new Rect(0,0,w-18,790));
+        float w=Left-38;
+        leftScroll=GUI.BeginScrollView(new Rect(0,0,w+18,Bottom-20),leftScroll,new Rect(0,0,w,780+(state?.entities.Length??0)*40));
         Label(new Rect(0,0,w,24),"MARINE   /   "+Screen.width+" x "+Screen.height,aqua);
         GUI.Label(new Rect(0,26,w,46),status);
         if(state!=null){
             GUI.Label(new Rect(0,74,w,24),$"{state.world}    {state.time:F1} s");
             GUI.Label(new Rect(0,96,w,22),$"Unity  {(status.StartsWith("Connected")?"●":"○")}   Python  ●   PX4  {(state.mavlink_enabled?"●":"○")}");
-            if(GUI.Button(new Rect(0,124,w/2-2,29),"Harbor")&&!Reviewing)Send(@"{""op"":""load"",""world"":""harbor""}");
-            if(GUI.Button(new Rect(w/2,124,w/2,29),"Offshore")&&!Reviewing)Send(@"{""op"":""load"",""world"":""offshore""}");
-            if(GUI.Button(new Rect(0,158,w,28),"Underwater")&&!Reviewing)Send(@"{""op"":""load"",""world"":""underwater""}");
+            var list=state.worlds;
+            if(list!=null && list.Length>0){
+                worldIndex=Mathf.Clamp(worldIndex,0,list.Length-1);
+                if(GUI.Button(new Rect(0,124,28,29),"<"))worldIndex=(worldIndex+list.Length-1)%list.Length;
+                if(GUI.Button(new Rect(w-30,124,28,29),">"))worldIndex=(worldIndex+1)%list.Length;
+                GUI.Label(new Rect(32,126,w-64,26),list[worldIndex]);
+                if(GUI.Button(new Rect(0,158,w/2,28),"Load")&&!Reviewing)
+                    Send("{\"op\":\"load\",\"world\":\""+list[worldIndex]+"\"}");
+#if UNITY_EDITOR
+                if(GUI.Button(new Rect(w/2,158,w/2,28),"Studio"))
+                    UnityEditor.EditorApplication.ExecuteMenuItem("Maritime/Scenario Studio");
+#endif
+            }
             GUI.enabled=!Reviewing;
             if(GUI.Button(new Rect(0,192,w,28),state.paused?"Resume":"Pause"))
                 Send(state.paused?@"{""op"":""pause"",""value"":false}":@"{""op"":""pause"",""value"":true}");
@@ -313,6 +347,10 @@ public sealed partial class SeaView : MonoBehaviour
             }
             if(state.telemetry!=null)foreach(var track in state.telemetry){
                 GUI.Label(new Rect(0,y+88,w,22),$"MAV {track.system}  age {track.age:F2} s");y+=22;
+            }
+            float objectY=y+94;
+            foreach(var b in state.entities)if(!Vehicle(b)){
+                GUI.Label(new Rect(0,objectY,w,20),b.id+" / "+b.kind);objectY+=20;
             }
         }
         GUI.EndScrollView();

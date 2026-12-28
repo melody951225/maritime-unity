@@ -1,0 +1,69 @@
+{
+  "name": "Hexacopter_01",
+  "kind": "UAV",
+  "model": "UAV/Hexacopter_01",
+  "geometry": {
+    "length": 2.2,
+    "width": 2.2,
+    "height": 0.8
+  },
+  "physics": {
+    "mass": 6
+  },
+  "dynamics": {
+    "type": "reduced_uav",
+    "acceleration": 3,
+    "yaw_rate": 1.2,
+    "drag": 0.08
+  },
+  "sensors": [
+    "gps",
+    "imu",
+    "lidar"
+  ],
+  "mounts": [
+    {
+      "name": "lidar",
+      "offset": [
+        0,
+        0,
+        0.4
+      ],
+      "rpy_deg": [
+        0,
+        -20,
+        0
+      ]
+    }
+  ],
+  "cameras": [
+    {
+      "name": "front",
+      "offset": [
+        1.2000000000000002,
+        0,
+        0
+      ],
+      "rpy_deg": [
+        0,
+        -6,
+        0
+      ],
+      "fov": 65
+    },
+    {
+      "name": "aft",
+      "offset": [
+        -1.2000000000000002,
+        0,
+        0
+      ],
+      "rpy_deg": [
+        0,
+        -8,
+        180
+      ],
+      "fov": 78
+    }
+  ]
+}

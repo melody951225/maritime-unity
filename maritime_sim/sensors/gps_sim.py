@@ -39,7 +39,9 @@ class GPSSensor:
         ref_lat: float = 30.0,
         ref_lon: float = 120.0,
         ref_alt: float = 0.0,
+        rng=None,
     ):
+        self.rng = rng if rng is not None else np.random.default_rng()
         self.name = name
         self.update_rate = update_rate
         self.horizontal_noise_stddev = horizontal_noise_stddev
@@ -68,7 +70,7 @@ class GPSSensor:
 
         # 卫星状态
         self.satellite_ids = list(range(1, self.num_satellites + 1))
-        self.satellite_snr = np.random.uniform(30, 50, self.num_satellites)
+        self.satellite_snr = self.rng.uniform(30, 50, self.num_satellites)
 
         self.last_update_time = 0.0
         self.fix_type = 3  # 3D fix
@@ -109,25 +111,25 @@ class GPSSensor:
         north, east, down = position[0], position[1], position[2]
 
         # 添加噪声
-        north_noisy = north + np.random.normal(0, self.horizontal_noise_stddev)
-        east_noisy = east + np.random.normal(0, self.horizontal_noise_stddev)
-        down_noisy = down + np.random.normal(0, self.vertical_noise_stddev)
+        north_noisy = north + self.rng.normal(0, self.horizontal_noise_stddev)
+        east_noisy = east + self.rng.normal(0, self.horizontal_noise_stddev)
+        down_noisy = down + self.rng.normal(0, self.vertical_noise_stddev)
 
         self.latitude, self.longitude, self.altitude = self._ned_to_geodetic(
             north_noisy, east_noisy, down_noisy
         )
 
         # 速度 (添加噪声)
-        self.velocity_ned = velocity + np.random.normal(
+        self.velocity_ned = velocity + self.rng.normal(
             0, self.velocity_noise_stddev, 3
         )
 
         # 更新 DOP (模拟变化)
-        self.hdop = max(0.5, self.hdop + np.random.normal(0, 0.05))
-        self.vdop = max(0.8, self.vdop + np.random.normal(0, 0.08))
+        self.hdop = max(0.5, self.hdop + self.rng.normal(0, 0.05))
+        self.vdop = max(0.8, self.vdop + self.rng.normal(0, 0.08))
 
         # 更新卫星 SNR
-        self.satellite_snr += np.random.normal(0, 0.5, self.num_satellites)
+        self.satellite_snr += self.rng.normal(0, 0.5, self.num_satellites)
         self.satellite_snr = np.clip(self.satellite_snr, 20, 55)
 
     def get_position_geodetic(self) -> tuple:

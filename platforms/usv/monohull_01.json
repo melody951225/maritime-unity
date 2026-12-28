@@ -1,0 +1,103 @@
+{
+  "name": "Monohull_01",
+  "kind": "USV",
+  "model": "USV/Monohull_01",
+  "geometry": {
+    "length": 4.88,
+    "width": 2.4,
+    "height": 1.9,
+    "draft": 0.4
+  },
+  "physics": {
+    "mass": 180,
+    "inertia": [
+      88.8,
+      359.616,
+      443.616
+    ],
+    "center_of_gravity": [
+      0,
+      0,
+      0.1
+    ]
+  },
+  "dynamics": {
+    "type": "fossen_6dof",
+    "linear_damping": [
+      20,
+      50,
+      100,
+      10,
+      20,
+      5
+    ],
+    "quadratic_damping": [
+      100,
+      200,
+      300,
+      20,
+      40,
+      30
+    ]
+  },
+  "actuators": {
+    "type": "dual_thruster",
+    "max_thrust": 200,
+    "spacing": 0.96
+  },
+  "sensors": [
+    "gps",
+    "imu",
+    "radar",
+    "lidar"
+  ],
+  "mounts": [
+    {
+      "name": "radar",
+      "offset": [
+        0,
+        0,
+        -1.6
+      ]
+    },
+    {
+      "name": "lidar",
+      "offset": [
+        0.8,
+        0,
+        -1
+      ],
+      "beams": 180
+    }
+  ],
+  "cameras": [
+    {
+      "name": "front",
+      "offset": [
+        2.54,
+        0,
+        -1
+      ],
+      "rpy_deg": [
+        0,
+        -6,
+        0
+      ],
+      "fov": 65
+    },
+    {
+      "name": "aft",
+      "offset": [
+        -2.54,
+        0,
+        -1
+      ],
+      "rpy_deg": [
+        0,
+        -8,
+        180
+      ],
+      "fov": 78
+    }
+  ]
+}

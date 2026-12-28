@@ -1,9 +1,82 @@
 {
+  "terrain": "offshore",
   "depth": 80,
   "entities": [
-    {"id":"boat","kind":"USV","ned":[0,-52,0],"heading":90,"speed":4,"sensors":["gps","radar"]},
-    {"id":"escort","kind":"USV","ned":[-22,-46,0],"heading":90,"speed":3,"sensors":["imu","radar"]},
-    {"id":"buoy","kind":"target","ned":[26,30,0],"radius":2},
-    {"id":"island","kind":"obstacle","ned":[-42,32,0],"radius":13}
+    {
+      "id": "boat",
+      "ned": [
+        0,
+        -52,
+        0
+      ],
+      "heading": 90,
+      "speed": 4,
+      "sensors": [
+        "gps",
+        "radar"
+      ],
+      "platform": "usv/monohull_01"
+    },
+    {
+      "id": "escort",
+      "ned": [
+        -22,
+        -46,
+        0
+      ],
+      "heading": 90,
+      "speed": 3,
+      "sensors": [
+        "imu",
+        "radar"
+      ],
+      "platform": "usv/catamaran_01"
+    },
+    {
+      "id": "buoy",
+      "kind": "target",
+      "ned": [
+        26,
+        30,
+        0
+      ],
+      "radius": 2
+    },
+    {
+      "id": "island",
+      "kind": "obstacle",
+      "model": "Obstacles/Island",
+      "ned": [
+        -42,
+        32,
+        0
+      ],
+      "collision": {
+        "type": "cylinder",
+        "radius": 13,
+        "height": 22
+      },
+      "perception": {
+        "material": "rock"
+      }
+    },
+    {
+      "id": "tower",
+      "kind": "obstacle",
+      "model": "Obstacles/WindTurbine",
+      "ned": [
+        84,
+        45,
+        0
+      ],
+      "collision": {
+        "type": "cylinder",
+        "radius": 2,
+        "height": 96
+      },
+      "perception": {
+        "material": "steel"
+      }
+    }
   ]
 }

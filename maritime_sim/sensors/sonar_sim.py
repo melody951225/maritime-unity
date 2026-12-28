@@ -32,7 +32,9 @@ class SonarSensor:
         frequency: float = 900e3,
         sound_speed: float = 1500.0,
         absorption_coeff: float = 0.001,
+        rng=None,
     ):
+        self.rng = rng if rng is not None else np.random.default_rng()
         self.name = name
         self.max_range = max_range
         self.min_range = min_range
@@ -198,7 +200,7 @@ class SonarSensor:
         self._add_seabed_echo(sonar_position, sonar_orientation, seabed_depth)
 
         # ---- 散斑噪声 ----
-        speckle = np.random.exponential(self.speckle_intensity, self.sonar_image.shape)
+        speckle = self.rng.exponential(self.speckle_intensity, self.sonar_image.shape)
         self.sonar_image += speckle.astype(np.float32)
 
         # ---- 距离衰减 ----
@@ -217,7 +219,7 @@ class SonarSensor:
 
     def _add_seabed_echo(self, sonar_position, sonar_orientation, seabed_depth):
         """添加海底回波"""
-        sonar_depth = -sonar_position[2]  # NED: z 向下为正
+        sonar_depth = sonar_position[2]  # NED: z 向下为正
         height_above_seabed = seabed_depth - sonar_depth
 
         if height_above_seabed <= 0:
@@ -230,7 +232,7 @@ class SonarSensor:
         if self.min_range <= slant_range <= self.max_range:
             ri = int((slant_range - self.min_range) / self.range_resolution)
             if 0 <= ri < self.range_bins:
-                bottom_refl = 0.3 + 0.1 * np.random.random()
+                bottom_refl = 0.3 + 0.1 * self.rng.random()
                 self.sonar_image[:, ri] = np.maximum(
                     self.sonar_image[:, ri], bottom_refl
                 )

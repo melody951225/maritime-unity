@@ -41,33 +41,27 @@ public partial class Coast {
         Rod(t,Vector3.up*.48f,Vector3.up*.56f,.14f,navy);
         Rod(t,Vector3.up*.56f,Vector3.up*.62f,.09f,Color.yellow);
     }
-    void Landscape(Transform root,bool port){
-        for(int i=0;i<8;i++){
-            float a=i*Mathf.PI/4;
-            Land(root,new Vector3(288*Mathf.Sin(a),0,288*Mathf.Cos(a)),142,126,port?36+14*(i%3):18+6*i);
+    void Warehouse(Transform root){
+        Box(root,Vector3.zero,new Vector3(32,9,24),ivory);
+        Box(root,Vector3.up*4.8f,new Vector3(33,.8f,25),navy);
+        for(int j=0;j<4;j++)Box(root,new Vector3(-16.1f,-2,-9+j*6),new Vector3(.3f,5,4),glass);
+    }
+    void Crane(Transform root){
+        Color ochre=new Color(.94f,.49f,.065f);
+        for(int side=-1;side<=1;side+=2){
+            var foot=new Vector3(5,0,side*3);
+            Rod(root,foot,foot+Vector3.up*23,.72f,ochre);
+            Rod(root,foot+Vector3.up*23,foot+new Vector3(-19,13,0),.22f,rubber);
+            Rod(root,foot+Vector3.up*23,foot+new Vector3(12,13,0),.22f,rubber);
         }
-        if(!port)return;
-        Box(root,new Vector3(110,-1,15),new Vector3(70,5,210),new Color(.46f,.45f,.42f));
-        for(int i=0;i<6;i++){
-            float z=i*31-60;
-            Box(root,new Vector3(114,6,z),new Vector3(32,9,24),ivory);
-            Box(root,new Vector3(114,10.8f,z),new Vector3(33,.8f,25),navy);
-            for(int j=0;j<4;j++)
-                Box(root,new Vector3(97.9f,4,z-9+j*6),new Vector3(.3f,5,4),glass);
-            for(int j=0;j<6;j++)
-                Box(root,new Vector3(87+j%3*2.7f,2.85f+(j/3)*2.7f,z),new Vector3(2.5f,2.6f,12),new[]{orange,navy,glass}[(i+j+j/3)%3]);
-            if(i%2!=0)continue;
-            Color ochre=new Color(.94f,.49f,.065f);
-            for(int side=-1;side<=1;side+=2){
-                var foot=new Vector3(79,1.5f,z+side*3);
-                Rod(root,foot,foot+Vector3.up*23,.72f,ochre);
-                Rod(root,foot+Vector3.up*23,foot+new Vector3(-19,13,0),.22f,rubber);
-                Rod(root,foot+Vector3.up*23,foot+new Vector3(12,13,0),.22f,rubber);
-            }
-            Box(root,new Vector3(74,14.5f,z),new Vector3(36,1,7),ochre);
-            Box(root,new Vector3(70,12.7f,z),new Vector3(3,2.6f,3),glass);
-            Rod(root,new Vector3(60,14,z),new Vector3(60,6,z),.12f,rubber);
-            Box(root,new Vector3(60,6,z),new Vector3(2,.6f,6),ochre);
-        }
+        Box(root,Vector3.up*13,new Vector3(36,1,7),ochre);
+        Box(root,new Vector3(-4,11.2f,0),new Vector3(3,2.6f,3),glass);
+        Rod(root,new Vector3(-14,13,0),new Vector3(-14,4,0),.12f,rubber);
+        Box(root,new Vector3(-14,4,0),new Vector3(2,.6f,6),ochre);
+    }
+    void Turbine(Transform t){
+        Rod(t,Vector3.down*42,Vector3.up*34,3,ivory);
+        Rod(t,Vector3.down*2,Vector3.up*5,3.5f,orange);
+        Box(t,Vector3.up*34,new Vector3(3,3,5),navy);
     }
 }

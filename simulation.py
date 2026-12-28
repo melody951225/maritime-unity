@@ -1,9 +1,10 @@
 """Fixed-step NED simulation. Only this process integrates motion."""
-import json
 import math
-import re
+import scenario
+from scenario import number, identifier
+from geometry import Shape, rotation, Lidar, visible, echoes
 from mission import plan, guide
-from pathlib import Path
+
 
 import numpy as np
 
@@ -16,29 +17,20 @@ from maritime_sim.sensors.sonar_sim import SonarSensor
 from algorithm_manager import AlgorithmManager
 from maritime_sim.dynamics.sixdof_state import SixDOFState
 
-ROOT = Path(__file__).parent / "worlds"
+ROOT = scenario.WORLDS
 HZ = 50
-DEVICES = {"gps": (GPSSensor, 5), "imu": (IMUSensor, 50),
+DEVICES = {"lidar": (Lidar, 10), "gps": (GPSSensor, 5), "imu": (IMUSensor, 50),
            "radar": (RadarSensor, 10), "sonar": (SonarSensor, 5), "dvl": (DVLSensor, 10)}
-# mass (kg), acceleration limit, yaw limit (rad/s), drag coefficient
-PROFILES = {"UAV": (2., 5., 1.6, .035), "UUV": (85., 1.4, .55, 3.)}
-VEHICLES = {"USV", *PROFILES}
-
-
-def number(x, low, high):
-    if type(x) not in (float, int) or not low <= x <= high:
-        raise ValueError(f"expected number in [{low},{high}]")
-    return float(x)
-
-
-def identifier(value):
-    if not isinstance(value, str) or not re.fullmatch('[a-zA-Z0-9_-]{1,48}', value):
-        raise ValueError("invalid identifier")
-    return value
+VEHICLES = scenario.KINDS
+PROFILES = {"UAV","UUV"}
 
 
 class Entity:
-    def __init__(self, item, depth):
+    def __init__(self, item, depth, rng=None):
+        self.params = item
+        self.shape = Shape(item["collision"])
+        self.perception = item["perception"]
+        self.mounts = {m["name"]:m for m in item["mounts"]}
         self.id = identifier(item["id"])
         self.kind = item["kind"]
         if self.kind not in VEHICLES | {"target", "obstacle"}:
@@ -49,22 +41,30 @@ class Entity:
         if ((self.kind == "USV" and d != 0) or (self.kind == "UAV" and d >= 0)
                 or (self.kind == "UUV" and d <= 0)):
             raise ValueError("invalid vehicle depth")
-        self.radius = number(item.get("radius", 2), .1, 500)
+        self.radius = self.shape.radius
         self.drive(item.get("speed", 0), item.get("heading", 0))
         if self.kind == "obstacle" and self.speed:
             raise ValueError("obstacles are static")
-        self.att = np.array([0., 0., math.radians(self.heading)])
+        self.att = np.radians([item["roll"], item["pitch"], self.heading])
+        self.shape.update(self.p,self.att[2])
         self.v = np.zeros(3)
         self.omega = np.zeros(3)
         self.sixdof = SixDOFState(self.p, self.att, 1 / HZ)
         self.boat = None
         if self.kind == "USV":
+            g, phys = item["geometry"], item["physics"]
             self.boat = USVDynamics(self.id, position=self.p.tolist(),
+                                    mass=phys["mass"], length=g["length"], beam=g["width"], draft=g["draft"],
+                                    gravity_center=phys["center_of_gravity"], inertia=phys["inertia"],
+                                    actuators=item["actuators"], hydro=item["dynamics"],
                                     orientation=self.att.tolist(), dt=1/HZ)
         self.level = float(d)
         self.contacts = []
         self.route = []
-        self.progress = "manual"
+        if item["control"]=="route":
+            path = item["path_ne"]
+            self.route = [path[i:i+2] for i in range(0,len(path),2)]
+        self.progress = "running" if self.route else "manual"
         self.devices = {}
         self.samples = {}
         self.disabled = set()
@@ -72,7 +72,14 @@ class Entity:
             if name in self.devices or self.kind not in VEHICLES:
                 raise ValueError("invalid sensor assignment")
             cls, rate = DEVICES[name]
-            self.devices[name] = cls(self.id + "/" + name, update_rate=rate)
+            m = self.mounts[name]
+            if name=="lidar":
+                self.devices[name] = Lidar(m)
+            else:
+                options = {}
+                if name in ("radar","sonar"):
+                    options = dict(horizontal_fov=m["fov"],max_range=m["range"],min_range=.3)
+                self.devices[name] = cls(self.id + "/" + name, update_rate=rate, rng=rng, **options)
 
     def drive(self, speed, heading):
         self.speed, self.heading = number(speed, 0, 12), number(heading, 0, 360) % 360
@@ -90,7 +97,9 @@ class Entity:
             self.p, self.att, self.v, self.omega = b.position, b.orientation, b.velocity, b.angular_velocity
         elif self.kind in PROFILES:
             # Reduced surge, heave and yaw dynamics with quadratic drag.
-            mass, limit, rate, drag = PROFILES[self.kind]
+            d = self.params["dynamics"]
+            mass = self.params["physics"]["mass"]
+            limit, rate, drag = d["acceleration"],d["yaw_rate"],d["drag"]
             err = math.remainder(yaw - self.att[2], math.tau)
             self.omega[2] += (np.clip(2*err, -rate, rate)-self.omega[2])*5/HZ
             self.att[2] = math.remainder(self.att[2]+self.omega[2]/HZ, math.tau)
@@ -102,7 +111,7 @@ class Entity:
             self.att[2] = yaw
             self.v[0] = self.speed
             self.p += self.world_velocity() / HZ
-        self.sixdof.sync(self.p, self.att, self.world_velocity(), self.omega)
+        self.sixdof.sync(self.p, self.att, self.v, self.omega)
 
     def world_velocity(self):
         if self.boat:
@@ -129,51 +138,78 @@ class Entity:
             def compare(label, measured, truth, unit):
                 pairs.append(dict(label=label, measured=float(measured), truth=float(truth), unit=unit))
 
-            if name in ("radar", "sonar"):
-                sensor.update(self.p, self.att, [o.p for o in objects])
-                data = {"detections": sensor.get_detections(), "fov": sensor.horizontal_fov}
-                for hit in data["detections"]:
-                    target = objects[hit["target_index"]]
-                    delta = target.p-self.p
-                    az = math.remainder(math.atan2(delta[1],delta[0])-self.att[2],math.tau)
-                    hit.update(target=target.id, true_range=float(np.linalg.norm(delta)), true_azimuth=az)
-                    compare(target.id+".range",hit["range"],hit["true_range"],"m")
-                    compare(target.id+".bearing",math.degrees(az+math.remainder(hit["azimuth"]-az,math.tau)),math.degrees(az),"deg")
-            elif name == "gps" and self.p[2] > .5:
+            mount = self.mounts[name]
+            body = rotation(self.att)
+            local = rotation(np.radians(mount["rpy_deg"]))
+            axes = body @ local
+            pos = self.p + body @ mount["offset"]
+            velocity = body.T @ self.world_velocity() + np.cross(self.omega, mount["offset"])
+            gyro = local.T @ self.omega
+            if name in ("radar", "sonar", "lidar"):
+                candidates = [o for o in objects if o is not self and visible(o,name)]
+                if name=="lidar":
+                    hits = sensor.scan(pos, axes, candidates)
+                    data = dict(detections=hits,fov=sensor.horizontal_fov,origin_ned=pos.tolist())
+                    if hits:
+                        nearest = min(h["range"] for h in hits)
+                        compare("nearest",nearest,nearest,"m")
+                else:
+                    points, targets = echoes(pos, axes, candidates, name)
+                    zero = np.zeros(3)
+                    if name=="radar":
+                        hits = sensor.scan(zero,zero,points,[o.perception["rcs"] for o in targets],render_ppi=False)
+                    else:
+                        hits = sensor.scan(zero,zero,points,[o.perception["reflectivity"] for o in targets],depth-pos[2])
+                    data = dict(detections=hits,fov=sensor.horizontal_fov,origin_ned=pos.tolist())
+                    for hit in hits:
+                        j = hit["target_index"]
+                        target, delta = targets[j],points[j]
+                        az = math.atan2(delta[1],delta[0])
+                        hit.update(target=target.id,material=target.perception["material"],
+                                   true_position=(pos+axes@delta).tolist(),
+                                   true_range=float(np.linalg.norm(delta)),true_azimuth=az)
+                        if "estimated_position" in hit:
+                            hit["estimated_position"] = (pos+axes@hit["estimated_position"]).tolist()
+                        compare(target.id+".range",hit["range"],hit["true_range"],"m")
+                        compare(target.id+".bearing",math.degrees(az+math.remainder(hit["azimuth"]-az,math.tau)),math.degrees(az),"deg")
+            elif name == "gps" and pos[2] > .5:
                 data = {"valid": False}
             else:
                 if name == "gps":
-                    sensor.update(self.p, self.world_velocity(), self.att, dt=1/rate)
+                    sensor.update(pos, body @ velocity, self.att, dt=1/rate)
                 elif name == "imu":
-                    sensor.update(self.p, self.v, self.att, self.omega, dt=1/rate)
+                    sensor.update(pos, local.T @ velocity, np.zeros(3), gyro,
+                                  world_acceleration=axes.T @ [0,0,sensor.gravity]-[0,0,sensor.gravity], dt=1/rate)
                 elif name == "dvl":
-                    sensor.update(self.p, self.v, self.att, seabed_depth=depth, dt=1/rate)
+                    sensor.update(pos, local.T @ velocity, self.att, seabed_depth=depth, dt=1/rate)
                 data = sensor.get_state()
                 if name == "gps":
-                    coords = sensor._ned_to_geodetic(*self.p)
+                    coords = sensor._ned_to_geodetic(*pos)
                     for i, key in enumerate(("latitude","longitude","altitude")):
                         compare(key,data[key],coords[i],"m" if i==2 else "deg")
                     for i, axis in enumerate("NED"):
-                        compare("V"+axis,data["velocity_ned"][i],self.world_velocity()[i],"m/s")
+                        compare("V"+axis,data["velocity_ned"][i],(body @ velocity)[i],"m/s")
                 elif name == "imu":
                     for i, axis in enumerate("XYZ"):
                         compare("A"+axis,data["acceleration"][i],sensor.ideal_accel[i],"m/s2")
-                        compare("G"+axis,data["angular_velocity"][i],self.omega[i],"rad/s")
+                        compare("G"+axis,data["angular_velocity"][i],gyro[i],"rad/s")
                 elif name == "dvl" and data["bottom_lock"]:
-                    compare("altitude",data["altitude"],depth-self.p[2],"m")
+                    compare("altitude",data["altitude"],depth-pos[2],"m")
                     for i, axis in enumerate("XYZ"):
-                        compare("V"+axis,data["velocity"][i],self.v[i],"m/s")
+                        compare("V"+axis,data["velocity"][i],(local.T @ velocity)[i],"m/s")
             self.samples[name] = dict(sensor=name, tick=tick, pairs=pairs, **data)
 
     def snapshot(self):
-        model = "fossen_6dof" if self.kind == "USV" else "platform_6dof_contract"
-        return dict(id=self.id, mission=self.progress, route=self.route.copy(), path_ne=[x for point in self.route for x in point], dynamics=self.sixdof.frame(model), kind=self.kind, radius=self.radius, ned=self.p.tolist(),
+        p = self.params
+        model = p.get("dynamics",{}).get("type","kinematic")
+        assets = {k:p[k] for k in ("model","collision","perception","mounts","cameras","platform","embedded","geometry") if k in p}
+        return dict(**assets, id=self.id, mission=self.progress, route=self.route.copy(), path_ne=[x for point in self.route for x in point], dynamics=self.sixdof.frame(model), kind=self.kind, radius=self.radius, ned=self.p.tolist(),
                     rpy_deg=np.degrees(self.att).tolist(), velocity_ned=self.world_velocity().tolist(),
                     devices=list(self.devices), disabled=sorted(self.disabled), contacts=self.contacts.copy(), level_cmd=self.level, speed_cmd=self.speed, heading_cmd=self.heading, samples=list(self.samples.values()))
 
 
 class Simulation:
-    def __init__(self, world="harbor"):
+    def __init__(self, world="harbor", *, raw=None):
         self.generation = 0
         self.mode = "simulation"
         self.time_scale = 1.0
@@ -184,20 +220,29 @@ class Simulation:
             "current_direction": 0.0, "visibility": 565.0,
         }
         self.algorithm = AlgorithmManager()
-        self.load(world)
+        if raw is None:
+            self.load(world)
+        else:
+            self.apply(world, raw)
 
     def load(self, world):
-        spec = json.loads((ROOT / (identifier(world) + ".json")).read_text())
-        depth = number(spec["depth"], 1, 11000)
+        self.apply(world,scenario.read(ROOT/(identifier(world)+".json")))
+
+    def apply(self, world, raw):
+        identifier(world)
+        spec = scenario.prepare(raw,world)
+        depth = spec["depth"]
+        rng = np.random.default_rng(spec["seed"])
         entities = {}
         for item in spec["entities"]:
-            obj = Entity(item, depth)
-            if obj.id in entities:
-                raise ValueError("duplicate id")
+            try:
+                obj = Entity(item, depth, rng)
+            except (KeyError, ValueError, TypeError, np.linalg.LinAlgError) as exc:
+                raise ValueError(f"{item['id']}: {exc}") from exc
             entities[obj.id] = obj
-        if not entities:
-            raise ValueError("empty world")
-        self.set_environment(spec.get("environment", {}), entities)
+        self.set_environment(spec["environment"], entities)
+        self.spec = spec
+        self.algorithm.stop()
         self.entities, self.depth, self.world = entities, depth, world
         self.tick, self.paused = 0, False
         self.generation += 1
@@ -307,7 +352,10 @@ class Simulation:
             return
         self.tick += 1
         self.algorithm.step(self)
-        objects = [o for o in self.entities.values() if o.kind not in VEHICLES]
+        objects = list(self.entities.values())
+        for o in objects:
+            o.shape.update(o.p,o.att[2])
+        centers = {o.id:o.shape.center for o in objects}
         previous = {o.id:o.p.copy() for o in self.entities.values()}
         for obj in self.entities.values():
             obj.contacts.clear()
@@ -318,30 +366,26 @@ class Simulation:
                 if not low <= obj.p[2] <= high:
                     obj.p[2] = np.clip(obj.p[2],low,high)
                     obj.v[2] = 0
-        # Swept spheres prevent tunnelling across small obstacles.
-        for obj in self.entities.values():
+            obj.shape.update(obj.p,obj.att[2])
+        for obj in objects:
             if obj.kind not in VEHICLES:
                 continue
-            for other in self.entities.values():
-                if other is obj:
-                    continue
-                start = previous[obj.id]-previous[other.id]
-                delta = obj.p-other.p-start
-                t = min(1.,max(0.,-float(start@delta)/max(1e-12,float(delta@delta))))
-                if np.linalg.norm(start+t*delta) < obj.radius+other.radius:
-                    if start@delta > 0:
-                        continue
+            for other in objects:
+                if obj is not other and obj.shape.swept(other.shape,centers[obj.id]-centers[other.id]):
                     obj.contacts.append(other.id)
         for obj in self.entities.values():
             if obj.contacts:
                 obj.stop_at(previous[obj.id])
+                obj.shape.update(obj.p,obj.att[2])
                 obj.route.clear()
                 obj.progress = "blocked"
         for obj in self.entities.values():
+            obj.sixdof.sync(obj.p,obj.att,obj.v,obj.omega)
             obj.sense(self.tick, self.depth, objects)
 
     def frame(self):
         return dict(type="state", protocol=1, world=self.world, generation=self.generation,
+                    worlds=scenario.catalog(ROOT), terrain=self.spec["terrain"], prefab=self.spec["prefab"], seed=self.spec["seed"],
                     tick=self.tick, time=self.tick/HZ, paused=self.paused, depth=self.depth,
                     mode=self.mode, time_scale=self.time_scale, environment=self.environment.copy(),
                     control_mode=self.control_mode,

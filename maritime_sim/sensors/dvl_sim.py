@@ -33,7 +33,9 @@ class DVLSensor:
         beam_angle_deg: float = 30.0,
         velocity_noise_stddev: float = 0.01,
         sound_speed: float = 1500.0,
+        rng=None,
     ):
+        self.rng = rng if rng is not None else np.random.default_rng()
         self.name = name
         self.update_rate = update_rate
         self.max_range = max_range
@@ -106,7 +108,7 @@ class DVLSensor:
             for i in range(self.beam_count):
                 beam_dir = self.beam_directions[i]
                 true_beam_vel = np.dot(velocity, beam_dir)
-                self.beam_velocities[i] = true_beam_vel + np.random.normal(
+                self.beam_velocities[i] = true_beam_vel + self.rng.normal(
                     0, self.velocity_noise_stddev
                 )
 

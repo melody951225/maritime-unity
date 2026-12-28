@@ -24,7 +24,9 @@ class IMUSensor:
         gyro_noise_stddev: float = 0.001,
         gyro_bias: float = 0.0001,
         gravity: float = 9.81,
+        rng=None,
     ):
+        self.rng = rng if rng is not None else np.random.default_rng()
         self.name = name
         self.update_rate = update_rate
         self.accel_noise_stddev = accel_noise_stddev
@@ -34,8 +36,8 @@ class IMUSensor:
         self.gravity = gravity
 
         # 偏置状态 (含随机游走)
-        self.accel_bias = np.random.normal(0, accel_bias, 3)
-        self.gyro_bias = np.random.normal(0, gyro_bias, 3)
+        self.accel_bias = self.rng.normal(0, accel_bias, 3)
+        self.gyro_bias = self.rng.normal(0, gyro_bias, 3)
 
         # 偏置游走速率
         self.accel_bias_walk = accel_bias * 0.01
@@ -67,7 +69,7 @@ class IMUSensor:
             [cpsi * sth * sphi - spsi * cphi, spsi * sth * sphi + cpsi * cphi, cth * sphi],
             [cpsi * sth * cphi + spsi * sphi, spsi * sth * cphi - cpsi * sphi, cth * cphi],
         ])
-        return R.T @ world_accel
+        return R @ world_accel
 
     def update(
         self,
@@ -104,12 +106,12 @@ class IMUSensor:
 
         self.ideal_accel = body_accel.copy()
         # 添加噪声
-        accel_noise = np.random.normal(0, self.accel_noise_stddev, 3)
-        gyro_noise = np.random.normal(0, self.gyro_noise_stddev, 3)
+        accel_noise = self.rng.normal(0, self.accel_noise_stddev, 3)
+        gyro_noise = self.rng.normal(0, self.gyro_noise_stddev, 3)
 
         # 偏置随机游走
-        self.accel_bias += np.random.normal(0, self.accel_bias_walk * dt, 3)
-        self.gyro_bias += np.random.normal(0, self.gyro_bias_walk * dt, 3)
+        self.accel_bias += self.rng.normal(0, self.accel_bias_walk * dt, 3)
+        self.gyro_bias += self.rng.normal(0, self.gyro_bias_walk * dt, 3)
 
         # 温度效应 (简化: ±10°C 导致 5% 偏置变化)
         temp_factor = 1.0 + (self.temperature - 25.0) * 0.005

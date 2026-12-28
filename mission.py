@@ -1,4 +1,4 @@
-"""Visibility graph for horizontal routes through circular exclusions."""
+"""Visibility graph for horizontal routes through inflated horizontal sections of NED collision proxies."""
 import heapq
 import math
 import numpy as np
@@ -7,26 +7,49 @@ import numpy as np
 def plan(vehicle, goal, objects):
     start = vehicle.p[:2].copy()
     end = np.array(goal, float)
-    circles = []
+    shapes = []
     points = [start, end]
+    margin = vehicle.radius + np.linalg.norm(vehicle.shape.offset[:2]) + 2
     for o in objects:
         if o.kind != "obstacle":
             continue
-        r = o.radius + vehicle.radius + 2
-        dz = abs(o.p[2]-vehicle.p[2])
-        if dz >= r:
+        shape = o.shape
+        dz = abs(shape.center[2]-vehicle.p[2]-vehicle.shape.offset[2])
+        if dz > shape.h + vehicle.shape.h + 2:
             continue
-        radius = math.sqrt(r*r-dz*dz)
-        circles.append((o.p[:2], radius))
-        for angle in np.arange(12)*math.pi/6:
-            points.append(o.p[:2]+(radius+4)*np.array([math.cos(angle),math.sin(angle)]))
+        c = shape.center[:2]
+        shapes.append(shape)
+        if shape.box:
+            for x in (-1,1):
+                for y in (-1,1):
+                    points.append(c+([x,y]*(shape.half+margin+3)) @ shape.axes)
+        else:
+            radius = shape.r + margin
+            for angle in np.arange(12)*math.pi/6:
+                points.append(c+(radius*1.04+4)*np.array([math.cos(angle),math.sin(angle)]))
 
     def clear(a,b):
         delta = b-a
-        for c,r in circles:
-            t = max(0,min(1,(c-a)@delta/max(1e-9,delta@delta)))
-            if np.linalg.norm(a+t*delta-c) < r:
-                return False
+        for shape in shapes:
+            c = shape.center[:2]
+            if shape.box:
+                # Segment vs expanded oriented rectangle.
+                low,high = 0.,1.
+                for x,v,h in zip(shape.axes@(a-c),shape.axes@delta,shape.half+margin):
+                    if abs(v)<1e-9:
+                        if abs(x)>h:
+                            break
+                        continue
+                    near,far = sorted(((-h-x)/v,(h-x)/v))
+                    low,high = max(low,near),min(high,far)
+                    if low>high:
+                        break
+                else:
+                    return False
+            else:
+                t = max(0,min(1,(c-a)@delta/max(1e-9,delta@delta)))
+                if np.linalg.norm(a+t*delta-c) < shape.r+margin:
+                    return False
         return True
 
     queue = [(0., 0, [])]

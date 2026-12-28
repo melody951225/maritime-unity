@@ -6,6 +6,9 @@ public static class Verify {
     static int phase, stage;
     static double until;
     public static void Run(){
+        foreach(var name in new[]{"harbor","islands","offshore","underwater"})ScenarioStudio.VerifyRoundTrip(name);
+        ScenarioStudio.VerifyPort();
+        Debug.Log("STUDIO_CHECK 4 round trips");
         SessionState.SetBool("checking",true);
         EditorApplication.EnterPlaymode();
     }
@@ -46,11 +49,16 @@ public static class Verify {
             }
             return;
         }
-        string expected=phase==1?"offshore":"harbor";
+        var names=new[]{"harbor","offshore","islands","underwater","harbor"};
+        string expected=names[phase];
         if(state.world!=expected)return;
-        if(state.entities.Length!=(phase==1?4:6)) {EditorApplication.Exit(3);return;}
+        if(state.entities.Length!=new[]{17,5,12,10,17}[phase]) {EditorApplication.Exit(3);return;}
         foreach(var b in state.entities){
-            var p=view.Locate(b.id).position;
+            var root=view.Locate(b.id);
+            if(root.GetComponentsInChildren<Collider>().Count(c=>c.enabled && c.gameObject.layer==SeaView.ProxyLayer)!=1){
+                Debug.LogError("Missing proxy "+b.id);EditorApplication.Exit(8);return;
+            }
+            var p=root.position;
             if(Vector3.Distance(p,new Vector3(b.ned[1],-b.ned[2],b.ned[0]))>.001f){EditorApplication.Exit(4);return;}
         }
         view.SaveFrame();
@@ -71,10 +79,10 @@ public static class Verify {
             RenderTexture.ReleaseTemporary(rt);
         }
         Debug.Log("SEA_CHECK "+state.world+" "+state.entities.Length);
-        if(++phase==3){
+        if(++phase==names.Length){
             SessionState.SetBool("checking",false);
             EditorApplication.update-=Check;
             EditorApplication.Exit(0);
-        } else view.Send(phase==1?"{\"op\":\"load\",\"world\":\"offshore\"}":"{\"op\":\"load\",\"world\":\"harbor\"}");
+        } else view.Send("{\"op\":\"load\",\"world\":\""+names[phase]+"\"}");
     }
 }

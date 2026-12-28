@@ -35,6 +35,7 @@ class USVDynamics(BaseDynamics):
         current_speed: float = 0.0,
         current_direction: float = 0.0,
         dt: float = 0.01,
+        *, inertia=None, gravity_center=None, hydro=None, actuators=None,
     ):
         if position is None:
             position = [0.0, 0.0, 0.0]
@@ -58,6 +59,10 @@ class USVDynamics(BaseDynamics):
         Ixx = mass * (beam**2 + draft**2) / 12.0
         Iyy = mass * (length**2 + draft**2) / 12.0
         Izz = mass * (length**2 + beam**2) / 12.0
+        hydro = hydro or {}
+        actuators = actuators or {}
+        if inertia is not None:
+            Ixx, Iyy, Izz = inertia
         self.inertia = np.diag([Ixx, Iyy, Izz])
 
         # Fossen 动力学模型
@@ -96,11 +101,11 @@ class USVDynamics(BaseDynamics):
             volume=volume,
             length=length,
             inertia=self.inertia,
-            center_of_gravity=np.array([0, 0, 0.1]),
+            center_of_gravity=np.array(gravity_center if gravity_center is not None else [0, 0, 0.1]),
             center_of_buoyancy=np.array([0, 0, -0.05]),
-            added_mass=np.diag(added_mass),
-            linear_damping=linear_damping,
-            quadratic_damping=quadratic_damping,
+            added_mass=np.diag(hydro.get("added_mass", added_mass)),
+            linear_damping=hydro.get("linear_damping", linear_damping),
+            quadratic_damping=hydro.get("quadratic_damping", quadratic_damping),
             water_density=water_density,
         )
 
@@ -109,7 +114,8 @@ class USVDynamics(BaseDynamics):
             [-length / 2 * 0.9, -beam / 2 * 0.4, -draft * 0.5],  # 左推进器
             [-length / 2 * 0.9,  beam / 2 * 0.4, -draft * 0.5],  # 右推进器
         ])
-        self.max_thrust = 200.0  # N (单个推进器最大推力)
+        self.thruster_positions[:,1] = np.array([-0.5,0.5])*actuators.get("spacing",beam*.4)
+        self.max_thrust = actuators.get("max_thrust", 200.0)  # N (单个推进器最大推力)
 
         # 推进器指令
         self.thruster_commands = np.zeros(2)  # [左推力, 右推力]

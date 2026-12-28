@@ -1,0 +1,190 @@
+{
+  "terrain": "islands",
+  "depth": 60,
+  "seed": 24,
+  "entities": [
+    {
+      "id": "leader",
+      "platform": "usv/catamaran_01",
+      "ned": [
+        -45,
+        -8,
+        0
+      ],
+      "path_ne": [
+        48,
+        -8,
+        75,
+        10
+      ]
+    },
+    {
+      "id": "wing",
+      "platform": "usv/monohull_01",
+      "ned": [
+        -51,
+        -20,
+        0
+      ],
+      "path_ne": [
+        42,
+        -20,
+        69,
+        -2
+      ]
+    },
+    {
+      "id": "air",
+      "platform": "uav/hexacopter_01",
+      "ned": [
+        -35,
+        0,
+        -24
+      ],
+      "path_ne": [
+        65,
+        0
+      ]
+    },
+    {
+      "id": "scout",
+      "platform": "uav/quadrotor_01",
+      "ned": [
+        -35,
+        12,
+        -18
+      ],
+      "path_ne": [
+        65,
+        12
+      ]
+    },
+    {
+      "id": "sub",
+      "platform": "uuv/rov_01",
+      "ned": [
+        -30,
+        -4,
+        8
+      ],
+      "path_ne": [
+        60,
+        -4
+      ]
+    },
+    {
+      "id": "survey",
+      "platform": "uuv/torpedo_01",
+      "ned": [
+        -30,
+        8,
+        15
+      ],
+      "path_ne": [
+        60,
+        8
+      ]
+    },
+    {
+      "id": "pier",
+      "kind": "obstacle",
+      "model": "Obstacles/BridgePier",
+      "ned": [
+        20,
+        18,
+        0
+      ],
+      "collision": {
+        "type": "cylinder",
+        "radius": 3,
+        "height": 40
+      },
+      "perception": {
+        "material": "concrete"
+      }
+    },
+    {
+      "id": "buoy",
+      "kind": "target",
+      "model": "Targets/Buoy",
+      "ned": [
+        30,
+        32,
+        0
+      ],
+      "radius": 1.6
+    },
+    {
+      "id": "isle_0",
+      "kind": "obstacle",
+      "model": "Obstacles/Island",
+      "ned": [
+        30,
+        -84,
+        0
+      ],
+      "collision": {
+        "type": "cylinder",
+        "radius": 36,
+        "height": 38
+      },
+      "perception": {
+        "material": "rock"
+      }
+    },
+    {
+      "id": "isle_1",
+      "kind": "obstacle",
+      "model": "Obstacles/Island",
+      "ned": [
+        12,
+        88,
+        0
+      ],
+      "collision": {
+        "type": "cylinder",
+        "radius": 40,
+        "height": 38
+      },
+      "perception": {
+        "material": "rock"
+      }
+    },
+    {
+      "id": "isle_2",
+      "kind": "obstacle",
+      "model": "Obstacles/Island",
+      "ned": [
+        -92,
+        64,
+        0
+      ],
+      "collision": {
+        "type": "cylinder",
+        "radius": 28,
+        "height": 38
+      },
+      "perception": {
+        "material": "rock"
+      }
+    },
+    {
+      "id": "isle_3",
+      "kind": "obstacle",
+      "model": "Obstacles/Island",
+      "ned": [
+        136,
+        40,
+        0
+      ],
+      "collision": {
+        "type": "cylinder",
+        "radius": 40,
+        "height": 38
+      },
+      "perception": {
+        "material": "rock"
+      }
+    }
+  ]
+}

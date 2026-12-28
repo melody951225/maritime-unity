@@ -25,3 +25,14 @@ State frames include a six degree of freedom `dynamics` object for every
 entity. `eta` is position and roll, pitch, yaw. `nu` is body linear and angular
 velocity. The USV currently integrates the Fossen model. UAV and UUV expose the
 same state contract while their platform integrators are being upgraded.
+
+## Scene resources (protocol 1, additive fields)
+
+Use a basename from the live `worlds` list for `load`, e.g.
+`{"op":"load","world":"islands"}`. A successful reload resets time,
+recreates sensors and advances the generation. Clients should rebuild objects
+on generation or world changes and discard stale sensor commands.
+`terrain`, `prefab`, `depth` and `seed` describe the loaded world.
+`platform` selects a profile, while `model` selects its visual resource.
+`collision`, `perception`, `mounts` and `cameras` contain resolved values.
+Local offsets use forward/right/down in metres. See [the scene guide](../SCENARIO_STUDIO.md).
