@@ -38,13 +38,20 @@ class Server:
     async def run(self):
         loop = asyncio.get_running_loop()
         deadline = origin = loop.time()
+        sim_credit = 0.0
         counter = 0
         while True:
-            self.sim.step()
             counter += 1
+            if self.sim.paused:
+                sim_credit = 0.0
+            else:
+                sim_credit += self.sim.time_scale
+                while sim_credit >= 1.0:
+                    self.sim.step()
+                    sim_credit -= 1.0
             telemetry = self.receiver.read() if self.receiver else []
             if counter % 5 == 0 and (self.clients or self.record):
-                packet = encode(dict(self.sim.frame(), telemetry=telemetry, elapsed=loop.time()-origin))
+                packet = encode(dict(self.sim.frame(), telemetry=telemetry, mavlink_enabled=self.receiver is not None, elapsed=loop.time()-origin))
                 if self.record:
                     self.record.write(packet)
                     self.record.flush()

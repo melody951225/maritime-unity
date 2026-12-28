@@ -1,8 +1,7 @@
 Shader "Marine/Swell" {
 SubShader {
-Tags {"Queue"="Transparent" "RenderType"="Transparent"}
-Blend SrcAlpha OneMinusSrcAlpha
-Cull Off ZWrite Off
+Tags {"Queue"="Geometry" "RenderType"="Opaque"}
+Cull Off ZWrite On
 Pass {
 CGPROGRAM
 #pragma vertex vert
@@ -42,7 +41,7 @@ float4 frag(Wave i):SV_Target{
     float3 col=lerp(water,skyColor(reflection),.055+.87*f);
     col+=float3(1,.92,.71)*pow(saturate(dot(reflection,normalize(float3(-.48,.47,.75)))),540)*1.6;
     col=lerp(col,float3(.78,.86,.91),smoothstep(130,680,dist));
-    return float4(col,lerp(.65,.985,saturate(1.45-abs(v.y)*1.5)));
+    return float4(col,1);
 }
 ENDCG
 }

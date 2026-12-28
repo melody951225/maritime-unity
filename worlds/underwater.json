@@ -1,0 +1,9 @@
+{
+  "depth": 55,
+  "environment": {"visibility": 85},
+  "entities": [
+    {"id":"sub","kind":"UUV","ned":[0,0,15],"speed":1,"sensors":["imu","dvl","sonar"]},
+    {"id":"reef","kind":"obstacle","ned":[38,4,16],"radius":7},
+    {"id":"marker","kind":"target","ned":[65,-15,16],"radius":2}
+  ]
+}

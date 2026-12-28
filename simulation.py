@@ -13,6 +13,8 @@ from maritime_sim.sensors.gps_sim import GPSSensor
 from maritime_sim.sensors.imu_sim import IMUSensor
 from maritime_sim.sensors.radar_sim import RadarSensor
 from maritime_sim.sensors.sonar_sim import SonarSensor
+from algorithm_manager import AlgorithmManager
+from maritime_sim.dynamics.sixdof_state import SixDOFState
 
 ROOT = Path(__file__).parent / "worlds"
 HZ = 50
@@ -54,6 +56,7 @@ class Entity:
         self.att = np.array([0., 0., math.radians(self.heading)])
         self.v = np.zeros(3)
         self.omega = np.zeros(3)
+        self.sixdof = SixDOFState(self.p, self.att, 1 / HZ)
         self.boat = None
         if self.kind == "USV":
             self.boat = USVDynamics(self.id, position=self.p.tolist(),
@@ -99,6 +102,7 @@ class Entity:
             self.att[2] = yaw
             self.v[0] = self.speed
             self.p += self.world_velocity() / HZ
+        self.sixdof.sync(self.p, self.att, self.world_velocity(), self.omega)
 
     def world_velocity(self):
         if self.boat:
@@ -162,7 +166,8 @@ class Entity:
             self.samples[name] = dict(sensor=name, tick=tick, pairs=pairs, **data)
 
     def snapshot(self):
-        return dict(id=self.id, mission=self.progress, route=self.route.copy(), kind=self.kind, radius=self.radius, ned=self.p.tolist(),
+        model = "fossen_6dof" if self.kind == "USV" else "platform_6dof_contract"
+        return dict(id=self.id, mission=self.progress, route=self.route.copy(), path_ne=[x for point in self.route for x in point], dynamics=self.sixdof.frame(model), kind=self.kind, radius=self.radius, ned=self.p.tolist(),
                     rpy_deg=np.degrees(self.att).tolist(), velocity_ned=self.world_velocity().tolist(),
                     devices=list(self.devices), disabled=sorted(self.disabled), contacts=self.contacts.copy(), level_cmd=self.level, speed_cmd=self.speed, heading_cmd=self.heading, samples=list(self.samples.values()))
 
@@ -170,6 +175,15 @@ class Entity:
 class Simulation:
     def __init__(self, world="harbor"):
         self.generation = 0
+        self.mode = "simulation"
+        self.time_scale = 1.0
+        self.control_mode = "manual"
+        self.defaults = {
+            "wind_speed": 0.0, "wind_direction": 0.0,
+            "wave_height": 0.0, "current_speed": 0.0,
+            "current_direction": 0.0, "visibility": 565.0,
+        }
+        self.algorithm = AlgorithmManager()
         self.load(world)
 
     def load(self, world):
@@ -183,16 +197,72 @@ class Simulation:
             entities[obj.id] = obj
         if not entities:
             raise ValueError("empty world")
+        self.set_environment(spec.get("environment", {}), entities)
         self.entities, self.depth, self.world = entities, depth, world
         self.tick, self.paused = 0, False
         self.generation += 1
 
+    def set_environment(self, values, entities=None):
+        limits = dict(wind_speed=(0, 20), wind_direction=(0, 360),
+                      wave_height=(0, 2), current_speed=(0, 3),
+                      current_direction=(0, 360), visibility=(10, 5000))
+        if not isinstance(values, dict) or values.keys() - limits.keys():
+            raise ValueError("invalid environment parameters")
+        env = (self.defaults if entities is not None else self.environment).copy()
+        for key, value in values.items():
+            env[key] = number(value, *limits[key])
+        for obj in (entities if entities is not None else self.entities).values():
+            if obj.boat:
+                obj.boat.set_environment(wind_speed=env["wind_speed"],
+                    wind_direction=math.radians(env["wind_direction"]),
+                    wave_height=env["wave_height"], current_speed=env["current_speed"],
+                    current_direction=math.radians(env["current_direction"]))
+        self.environment = env
+
     def command(self, msg):
+        if "generation" in msg and msg["generation"] != self.generation:
+            raise ValueError("stale scene")
         op = msg["op"]
         if op == "load":
             self.load(msg["world"])
         elif op == "pause" and type(msg["value"]) is bool:
             self.paused = msg["value"]
+        elif op == "step":
+            if not self.paused:
+                raise ValueError("pause before stepping")
+            self.step(force=True)
+        elif op == "mode":
+            mode = msg.get("value")
+            if mode not in {"simulation", "hybrid"}:
+                raise ValueError("invalid synchronization mode")
+            self.mode = mode
+        elif op == "control_mode":
+            value = msg.get("value")
+            if value not in {"manual", "autonomous", "px4"}:
+                raise ValueError("invalid control mode")
+            self.control_mode = value
+        elif op == "time_scale":
+            value = msg.get("value")
+            if type(value) not in (float, int) or value not in {0.5, 1.0, 2.0, 5.0}:
+                raise ValueError("time scale must be 0.5, 1, 2 or 5")
+            self.time_scale = float(value)
+        elif op == "environment":
+            self.set_environment(msg["values"])
+        elif op == "stop":
+            self.load(self.world)
+            self.paused = True
+        elif op == "waypoint":
+            self.command(dict(op="mission", goals={identifier(msg["id"]): [msg["north"], msg["east"]]}))
+        elif op == "algorithm":
+            action = msg.get("action")
+            if action == "load":
+                self.algorithm.load(msg.get("name"))
+            elif action == "start":
+                self.algorithm.start(self)
+            elif action == "stop":
+                self.algorithm.stop()
+            else:
+                raise ValueError("algorithm action must be load, start or stop")
         elif op == "sensor":
             obj = self.entities[msg["id"]]
             name = msg["sensor"]
@@ -232,10 +302,11 @@ class Simulation:
         else:
             raise ValueError("invalid command")
 
-    def step(self):
-        if self.paused:
+    def step(self, force=False):
+        if self.paused and not force:
             return
         self.tick += 1
+        self.algorithm.step(self)
         objects = [o for o in self.entities.values() if o.kind not in VEHICLES]
         previous = {o.id:o.p.copy() for o in self.entities.values()}
         for obj in self.entities.values():
@@ -272,4 +343,7 @@ class Simulation:
     def frame(self):
         return dict(type="state", protocol=1, world=self.world, generation=self.generation,
                     tick=self.tick, time=self.tick/HZ, paused=self.paused, depth=self.depth,
+                    mode=self.mode, time_scale=self.time_scale, environment=self.environment.copy(),
+                    control_mode=self.control_mode,
+                    algorithm=self.algorithm.frame(),
                     entities=[o.snapshot() for o in self.entities.values()])

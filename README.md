@@ -1,8 +1,49 @@
-# 海上联合仿真 · v0.6.0 候选版
+# 海上无人系统虚实联合仿真平台
+
+Unity 负责海面、港区、装备显示和交互，Python 负责仿真时钟、运动、碰撞和传感器采样。当前版本为 v0.6.0 候选版，支持无人船、无人机和水下潜航器。适合先在本机复现实验，再通过分支协作开发。
+
+![港区仿真示例](validation/coast/harbor1.png)
+
+## 首次运行
+
+在解压或克隆后的仓库根目录执行以下命令。推荐 Linux 和 Python 3.12。后端基础测试可以独立于 Unity 运行。
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+python3 -m unittest discover -s tests -v
+python3 server.py --world harbor
+```
+
+保持服务运行，在第二个终端进入同一目录，运行 `python3 client.py --watch`。看到随时间更新的坐标即表示通信正常。按 Ctrl+C 结束监视。
+
+用 Unity Hub 打开仓库内的 `unity/` 目录，编辑器版本见 [ProjectVersion.txt](unity/ProjectSettings/ProjectVersion.txt)。等待首次导入完成后点击 Play，选择左侧平台，在右侧查看传感器。若端口 8765 已占用，请检查是否重复启动了服务。使用下文的一键脚本前先关闭手动启动的服务和编辑器。
+
+## 从哪里开始修改
+
+| 任务 | 入口 |
+| --- | --- |
+| 添加装备、障碍物和场景 | [港口配置](worlds/harbor.json) 和 [双船示例](examples/harbor_dual.json) |
+| 修改状态、动力学或采样 | [仿真循环](simulation.py) 和 [模型目录](maritime_sim/) |
+| 修改三维视图和仪表 | [Unity 脚本](unity/Assets/Scripts/) |
+| 接入算法和命令 | [示例插件](algorithms/hold_heading.py) 和 [命令说明](contracts/commands.md) |
+| 协作开发 | [贡献指南](CONTRIBUTING.md) 和 [安全说明](SECURITY.md) |
+
+试验双船时，把示例复制到 `worlds/`，再加载新名称。重载会重置仿真时间和平台状态。自定义名称默认使用非港区地形，需提供同名 Prefab 才能替换。
+
+```bash
+cp examples/harbor_dual.json worlds/harbor_dual.json
+python3 client.py '{"op":"load","world":"harbor_dual"}'
+```
+
+当前三类平台按 kind 选择外观，同类装备共用一种预制体。雷达与声纳只考虑目标和障碍物。添加 Unity 模型后还需在后端配置对应实体。模式切换与硬件接口的存在不代表已经完成实机闭环验证。
+
+## 一键启动与操作
 
 在本目录运行 bash run.sh，等待 Unity 2022.3.62f1c1 打开后点击 Play。若已打开工程，单独启动 python3 server.py。默认端口为本机 TCP 8765。关闭编辑器后启动脚本结束录制。运行脚本会持续写入 .work/session-时间戳.jsonl，请留意磁盘空间。
 
-选择 Harbor 或 Offshore 加载世界，选择装备调节航速及航向并点击 Apply。Capture RGB + range 将 640×360 图像、160×90 距离图及状态摘要保存至 .work/images。同一世界、代次、步号与装备名称的重复采集会覆盖。距离图按行优先小端 float32 存储，单位米，0 表示未命中。距离取自碰撞体，水面也会截断射线。使用 python3 vision.py 运行离线船舶检测。样例见 validation，港区画面有岸边误检，仍需标注与再训练。
+选择 Harbor、Offshore 或 Underwater 加载世界，选择装备调节航速及航向并使用底部控制按钮。Capture RGB + range 将 640×360 图像、160×90 距离图及状态摘要保存至 .work/images。同一世界、代次、步号与装备名称的重复采集会覆盖。距离图按行优先小端 float32 存储，单位米，0 表示未命中。距离取自碰撞体，水面也会截断射线。使用 python3 vision.py 运行离线船舶检测。样例见 validation，港区画面有岸边误检，仍需标注与再训练。
 
 另开终端进入本目录操作。下列示例默认港区。每项任务使用 NED 北、东坐标，单位米。应用新手动指令将清除对应航线。
 
@@ -48,3 +89,25 @@ v0.2.0 对应 Unity 场景，v0.3.0 对应运动与碰撞，v0.4.0 对应相机�
 Enlarge 在 Unity 内打开可拖动放大窗。Disable / Enable 控制 Python 传感器采样，场景重载恢复初始配置。RGB 开关只控制本地实时预览。Capture RGB + range 仍可独立保存单帧。
 
 REVIEW 回看最近 1800 帧，Play 暂停或播放，拖动底部进度条定位。实时仿真继续，回放锁定控制。RETURN LIVE 返回最新状态。EXPORT 将当前缓冲或回放片段的全部装备导出到 .work，CSV 为去重的对比数据，JSONL 为完整状态帧。FILES 刷新列表，点击文件名轮换，LOAD 打开选中记录的前 6000 帧。旧记录可能没有对比列。相机画面由回放姿态重绘。更长记录可使用 replay.py。
+
+## 开发文档对齐升级
+
+设计中的多停靠区界面、虚实同步模式、环境参数、算法插件和底部数据工作站可以在当前工程上逐步实现。当前版本继续使用 Unity 作为三维主视口和交互界面，Python 服务作为唯一仿真时钟和数据源。这样可以先保证 Linux、Windows 和无显示器回归环境的一致性，再按部署环境选择 PyQt/QML 外壳或 ROS 2 接入。
+
+Unity 与 Python 的 JSON 行协议现在支持以下全局命令：
+
+```json
+{"op":"mode","value":"simulation"}
+{"op":"mode","value":"hybrid"}
+{"op":"time_scale","value":2.0}
+{"op":"step"}
+{"op":"stop"}
+{"op":"environment","values":{"wind_speed":4,"wave_height":0.3,"current_speed":0.5}}
+{"op":"waypoint","id":"boat","north":40,"east":20}
+```
+
+状态帧增加 `mode`、`time_scale`、`environment` 和 `mavlink_enabled`。Unity 左侧显示连接状态、场景、同步模式、时间倍率和环境参数，右侧保留传感器监视区，底部保留平台控制区。`underwater.json` 是首个水下场景样例。
+
+环境参数已经接入 USV Fossen 模型中的风、浪、流计算。UAV 和 UUV 仍使用简化动力学，后续可以按同一接口替换为六自由度模型。传感器图像目前仍在 Unity 内部渲染，外部图像流、ROS 2、共享内存和算法热加载属于后续阶段，不能在当前 JSON 状态流上直接宣称已经完成。
+
+当前开发顺序已经落实为：工作站布局和路径图层，统一状态与命令契约，六自由度状态接口，算法插件加载器，PX4/HIL 可选桥接，最后再选择 ROS 2、共享内存或 PyQt/QML 外壳。`contracts/state_v2.schema.json`、`contracts/commands.md` 和 `deployment_adapters.md` 是后续接口冻结的依据。海面绿色线条曾由透明海面材质的深度排序产生，现已改为不透明深度写入材质，并通过 Unity 场景回归验证。

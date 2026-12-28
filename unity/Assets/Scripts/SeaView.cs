@@ -21,10 +21,15 @@ public sealed partial class SeaView : MonoBehaviour
     [Serializable] public class Body {
         public string id, kind, mission;
         public float[] ned, rpy_deg;
-        public float radius, speed_cmd, heading_cmd;
+        public float radius, level_cmd, speed_cmd, heading_cmd;
+        public float[] path_ne;
         public Sample[] samples;
         public string[] devices,disabled;
     }
+    [Serializable] public class EnvironmentState {
+        public float wind_speed, wind_direction, wave_height, current_speed, current_direction, visibility;
+    }
+    [Serializable] public class AlgorithmState { public string name, error; public bool running; }
     [Serializable] public class Track { public int system; public float[] ned; public float age; }
     readonly Dictionary<int, GameObject> external = new Dictionary<int,GameObject>();
     [Serializable] public class Packet {
@@ -32,6 +37,12 @@ public sealed partial class SeaView : MonoBehaviour
         public bool ok, paused;
         public int generation, tick;
         public float time, depth;
+        public string mode;
+        public string control_mode;
+        public float time_scale;
+        public bool mavlink_enabled;
+        public EnvironmentState environment;
+        public AlgorithmState algorithm;
         public double elapsed;
         public Body[] entities;
         public Track[] telemetry;
@@ -41,6 +52,8 @@ public sealed partial class SeaView : MonoBehaviour
         public float speed, heading;
     }
     readonly Dictionary<string, GameObject> models = new Dictionary<string, GameObject>();
+    readonly Dictionary<string, LineRenderer> routes = new Dictionary<string, LineRenderer>();
+    Material routeMaterial;
     TcpClient client;
     Packet state;
     bool stopped;
@@ -68,8 +81,8 @@ public sealed partial class SeaView : MonoBehaviour
                 cam.transform.position=obj.position+new Vector3(-9,4,-12)*scale;
                 cam.transform.LookAt(obj.position+Vector3.up*1.25f);
             }else {
-                cam.transform.position=obj.position-obj.forward*11+Vector3.up*5;
-                cam.transform.LookAt(obj.position+obj.forward*5);
+                cam.transform.position=obj.position-obj.forward*6.5f+obj.right*3.1f+Vector3.up*2.8f;
+                cam.transform.LookAt(obj.position+obj.forward*1.4f+Vector3.up*.35f);
             }
         }
         return cam;
@@ -141,8 +154,10 @@ public sealed partial class SeaView : MonoBehaviour
     public void Draw(Packet msg) {
         if (state == null || state.generation != msg.generation || state.world!=msg.world || resetScene) {
             foreach (var go in models.Values) {go.SetActive(false); Destroy(go);}
+            foreach (var line in routes.Values) Destroy(line.gameObject);
             resetScene=false;
             models.Clear();
+            routes.Clear();
             selected = null;
             status = "Connected";
             coast.Load(msg.world);
@@ -176,12 +191,41 @@ public sealed partial class SeaView : MonoBehaviour
             var a = b.rpy_deg;
             go.transform.SetPositionAndRotation(new Vector3(b.ned[1], -b.ned[2], b.ned[0]),
                 Quaternion.Euler(0,a[2],0) * Quaternion.Euler(-a[1],0,0) * Quaternion.Euler(0,0,-a[0]));
+            DrawRoute(b);
         }
         View(mode);
     }
 
+    void DrawRoute(Body b){
+        if(!routes.TryGetValue(b.id,out LineRenderer line)){
+            var go=new GameObject("Route / "+b.id);
+            go.transform.SetParent(transform,false);
+            line=go.AddComponent<LineRenderer>();
+            line.useWorldSpace=true;
+            line.widthMultiplier=.22f;
+            line.material=routeMaterial ?? (routeMaterial=new Material(Shader.Find("Unlit/Color")));
+            line.material.color=new Color(1,.52f,.08f,.92f);
+            line.startColor=line.endColor=new Color(1,.52f,.08f,.92f);
+            line.numCapVertices=3;
+            routes.Add(b.id,line);
+        }
+        // A planned route belongs to a running mission. Clear it during manual
+        // control and after stop so the old orange guide cannot remain in scene.
+        int n=b.mission=="running"?(b.path_ne?.Length??0)/2:0;
+        if(n==0){line.positionCount=0;return;}
+        line.positionCount=n+1;
+        line.SetPosition(0,new Vector3(b.ned[1],-b.ned[2]+.45f,b.ned[0]));
+        for(int i=0;i<n;i++)line.SetPosition(i+1,new Vector3(b.path_ne[i*2+1],-b.ned[2]+.45f,b.path_ne[i*2]));
+    }
+
     bool Vehicle(Body b) => b.kind == "USV" || b.kind == "UAV" || b.kind == "UUV";
-    void Select(Body b) { selected = b.id; speed = b.speed_cmd; heading = b.heading_cmd; }
+    void Select(Body b) {
+        selected=b.id; speed=b.speed_cmd; heading=b.heading_cmd; level=b.level_cmd;
+        tab=channel=expanded=null;
+        scroll=Vector2.zero;
+        feed="RGB";
+        rendered=null;
+    }
     public void Send(string json) {
         if (Reviewing) return;
         try {
@@ -196,43 +240,108 @@ public sealed partial class SeaView : MonoBehaviour
         File.WriteAllText(System.IO.Path.Combine(folder,name+".json"),JsonUtility.ToJson(state));
         status="Saved "+name;
     }
-    void Controls() {
-        GUILayout.BeginArea(new Rect(12,12,210,Height-80), GUI.skin.box);
-        GUILayout.Label(status);
-        if (state != null) {
-            GUILayout.Label($"{state.world}   {state.time:F1} s   {state.depth} m depth");
-            if(state.telemetry!=null) foreach(var track in state.telemetry)
-                GUILayout.Label($"MAV {track.system}   age {track.age:F2} s");
-            GUILayout.BeginHorizontal();
-            if(GUILayout.Button("Map")) View(0);
-            if(GUILayout.Button("Follow")) View(1);
-            if(GUILayout.Button("Target")) View(2);
-            GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
+    float level;
+    [Serializable] class VerticalDrive : Drive { public float down; }
+    [Serializable] class SimpleCommand { public string op, value; public float down; }
+    [Serializable] class ScaleCommand { public string op="time_scale"; public float value; }
+    [Serializable] class EnvironmentCommand { public string op="environment"; public EnvironmentState values; }
+    void SetMode(string value){ Send(JsonUtility.ToJson(new SimpleCommand{op="mode",value=value})); }
+    void SetControlMode(string value){ Send(JsonUtility.ToJson(new SimpleCommand{op="control_mode",value=value})); }
+    void SetScale(float value){ Send(JsonUtility.ToJson(new ScaleCommand{value=value})); }
+    void SetEnvironment(EnvironmentState value){ Send(JsonUtility.ToJson(new EnvironmentCommand{values=value})); }
+    void DriveStep(Body b,float deltaSpeed,float turn,float up,bool stop=false){
+        if(Reviewing || b.id!=selected)return;
+        speed=stop?0:Mathf.Clamp(speed+deltaSpeed,0,12);
+        heading=Mathf.Repeat(heading+turn,360);
+        if(b.kind=="USV"){
+            Send(JsonUtility.ToJson(new Drive{id=b.id,speed=speed,heading=heading}));
+            return;
+        }
+        level=stop?b.ned[2]:level-up;
+        level=b.kind=="UAV"?Mathf.Clamp(level,-10000,-.1f):Mathf.Clamp(level,.1f,state.depth);
+        Send(JsonUtility.ToJson(new VerticalDrive{id=b.id,speed=speed,heading=heading,down=level}));
+    }
+    Vector2 sideScroll, leftScroll;
+    void Controls(){
+        Fill(new Rect(0,0,Left,Bottom),ink);
+        GUI.BeginGroup(new Rect(10,10,Left-20,Bottom-20));
+        float w=Left-20;
+        leftScroll=GUI.BeginScrollView(new Rect(0,0,w,Bottom-20),leftScroll,new Rect(0,0,w-18,790));
+        Label(new Rect(0,0,w,24),"MARINE   /   "+Screen.width+" x "+Screen.height,aqua);
+        GUI.Label(new Rect(0,26,w,46),status);
+        if(state!=null){
+            GUI.Label(new Rect(0,74,w,24),$"{state.world}    {state.time:F1} s");
+            GUI.Label(new Rect(0,96,w,22),$"Unity  {(status.StartsWith("Connected")?"●":"○")}   Python  ●   PX4  {(state.mavlink_enabled?"●":"○")}");
+            if(GUI.Button(new Rect(0,124,w/2-2,29),"Harbor")&&!Reviewing)Send(@"{""op"":""load"",""world"":""harbor""}");
+            if(GUI.Button(new Rect(w/2,124,w/2,29),"Offshore")&&!Reviewing)Send(@"{""op"":""load"",""world"":""offshore""}");
+            if(GUI.Button(new Rect(0,158,w,28),"Underwater")&&!Reviewing)Send(@"{""op"":""load"",""world"":""underwater""}");
             GUI.enabled=!Reviewing;
-            if (GUILayout.Button("Harbor")) Send("{\"op\":\"load\",\"world\":\"harbor\"}");
-            if (GUILayout.Button("Offshore")) Send("{\"op\":\"load\",\"world\":\"offshore\"}");
-            GUILayout.EndHorizontal();
-            if (GUILayout.Button(state.paused ? "Resume" : "Pause"))
-                Send(state.paused ? "{\"op\":\"pause\",\"value\":false}" : "{\"op\":\"pause\",\"value\":true}");
+            if(GUI.Button(new Rect(0,192,w,28),state.paused?"Resume":"Pause"))
+                Send(state.paused?@"{""op"":""pause"",""value"":false}":@"{""op"":""pause"",""value"":true}");
+            if(GUI.Button(new Rect(0,226,w/2-2,26),"Step"))Send(@"{""op"":""step""}");
+            if(GUI.Button(new Rect(w/2,226,w/2,26),"Stop"))Send(@"{""op"":""stop""}");
             GUI.enabled=true;
-            foreach (var b in state.entities)
-                if (Vehicle(b) && GUILayout.Button(b.kind + " / " + b.id)) Select(b);
-            foreach (var b in state.entities) {
-                if (b.id != selected) continue;
-                GUILayout.Label($"{selected}  N {b.ned[0]:F1}  E {b.ned[1]:F1}  D {b.ned[2]:F1}");
-                GUILayout.Label(b.mission ?? "manual");
-                GUI.enabled=!Reviewing;
-                GUILayout.Label($"Speed {speed:F1} m/s");
-                speed = GUILayout.HorizontalSlider(speed,0,12);
-                GUILayout.Label($"Heading {heading:F0} deg");
-                heading = GUILayout.HorizontalSlider(heading,0,360);
-                if (GUILayout.Button("Apply")) Send(JsonUtility.ToJson(new Drive { id=selected, speed=speed, heading=heading }));
-                if (GUILayout.Button("Capture RGB + range")) SaveFrame();
-                GUI.enabled=true;
+            string[] views={"Map","Follow","Target"};
+            for(int i=0;i<3;i++)if(Key(new Rect(i*w/3,262,w/3-1,30),views[i],mode==i))View(i);
+            Label(new Rect(0,302,w,22),"SYNC MODE",aqua);
+            if(Key(new Rect(0,326,w/2-2,26),"SIM",state.mode=="simulation"))SetMode("simulation");
+            if(Key(new Rect(w/2,326,w/2,26),"HYBRID",state.mode=="hybrid"))SetMode("hybrid");
+            Label(new Rect(0,358,w,22),"CONTROL AUTHORITY",aqua);
+            if(Key(new Rect(0,382,w/3-2,26),"MANUAL",state.control_mode=="manual"))SetControlMode("manual");
+            if(Key(new Rect(w/3,382,w/3-2,26),"AUTO",state.control_mode=="autonomous"))SetControlMode("autonomous");
+            if(Key(new Rect(2*w/3,382,w/3,26),"PX4",state.control_mode=="px4"))SetControlMode("px4");
+            Label(new Rect(0,414,w,22),"TIME SCALE",aqua);
+            float[] scales={.5f,1,2,5};
+            for(int i=0;i<4;i++)if(Key(new Rect(i*w/4,438,w/4-2,26),scales[i]+"x",Mathf.Approximately(state.time_scale,scales[i])))SetScale(scales[i]);
+            Label(new Rect(0,470,w,22),"ENVIRONMENT",aqua);
+            if(GUI.Button(new Rect(0,496,w/2-2,25),"Wind +2")&&!Reviewing){var e=state.environment;e.wind_speed=Mathf.Min(20,e.wind_speed+2);SetEnvironment(e);}
+            if(GUI.Button(new Rect(w/2,496,w/2,25),"Wave +0.1")&&!Reviewing){var e=state.environment;e.wave_height=Mathf.Min(2,e.wave_height+.1f);SetEnvironment(e);}
+            if(GUI.Button(new Rect(0,526,w/2-2,25),"Current +0.5")&&!Reviewing){var e=state.environment;e.current_speed=Mathf.Min(3,e.current_speed+.5f);SetEnvironment(e);}
+            if(GUI.Button(new Rect(w/2,526,w/2,25),"Reset Env")&&!Reviewing)SetEnvironment(new EnvironmentState{visibility=565});
+            GUI.Label(new Rect(0,556,w,40),$"Wind {state.environment?.wind_speed:F1}  Wave {state.environment?.wave_height:F1}\nCurrent {state.environment?.current_speed:F1}  Vis {state.environment?.visibility:F0} m");
+            Label(new Rect(0,604,w,22),"PLATFORMS",aqua);
+            int count=0;
+            foreach(var b in state.entities)if(Vehicle(b))count++;
+            int n=0;
+            foreach(var b in state.entities)if(Vehicle(b)&&Key(new Rect(0,634+39*n++,w-19,35),b.kind+"  /  "+b.id,b.id==selected)){
+                Select(b); View(1);
+            }
+            float y=644+count*39;
+            foreach(var b in state.entities)if(b.id==selected){
+                GUI.Label(new Rect(0,y,w,50),$"N {b.ned[0]:F1}   E {b.ned[1]:F1}   D {b.ned[2]:F1}\n{b.mission}    /    {state.depth:F0} m depth");
+                if(GUI.Button(new Rect(0,y+53,w,30),"Capture RGB + range")&&!Reviewing)SaveFrame();
+            }
+            if(state.telemetry!=null)foreach(var track in state.telemetry){
+                GUI.Label(new Rect(0,y+88,w,22),$"MAV {track.system}  age {track.age:F2} s");y+=22;
             }
         }
-        GUILayout.EndArea();
+        GUI.EndScrollView();
+        GUI.EndGroup();
+    }
+    void Helm(Body b){
+        Fill(new Rect(0,Bottom,Width,78),ink);
+        GUI.enabled=!Reviewing;
+        float y=Bottom+8;
+        GUI.Label(new Rect(14,y,190,26),b.kind+"  /  "+b.id+"   SETPOINT");
+        GUI.Label(new Rect(14,y+29,190,25),$"{speed:F1} m/s    {heading:F0} deg");
+        float w=(Width-220)/8;
+        Rect Slot(int i)=>new Rect(204+i*w,y+8,w-5,42);
+        if(GUI.Button(Slot(0),"Left  15°"))DriveStep(b,0,-15,0);
+        if(GUI.Button(Slot(1),"Right  15°"))DriveStep(b,0,15,0);
+        if(GUI.Button(Slot(2),"Speed  -0.5"))DriveStep(b,-.5f,0,0);
+        if(GUI.Button(Slot(3),"Speed  +0.5"))DriveStep(b,.5f,0,0);
+        if(b.kind!="USV"){
+            if(GUI.Button(Slot(4),"Up  1 m"))DriveStep(b,0,0,1);
+            if(GUI.Button(Slot(5),"Down  1 m"))DriveStep(b,0,0,-1);
+            GUI.Label(Slot(6),(b.kind=="UAV"?"Alt ":"Depth ")+Mathf.Abs(level).ToString("F1")+" m");
+        }else{
+            speed=GUI.HorizontalSlider(new Rect(Slot(4).x,y+11,w*2-10,20),speed,0,12);
+            heading=GUI.HorizontalSlider(new Rect(Slot(4).x,y+39,w*2-10,20),heading,0,360);
+            if(GUI.Button(Slot(6),"Apply"))DriveStep(b,0,0,0);
+        }
+        GUI.backgroundColor=new Color(1,.38f,.24f);
+        if(GUI.Button(Slot(7),"STOP"))DriveStep(b,0,0,0,true);
+        GUI.backgroundColor=Color.white;GUI.enabled=true;
     }
     public Packet Latest => state;
     public Transform Locate(string id) => models[id].transform;

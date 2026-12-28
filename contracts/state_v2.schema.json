@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Maritime simulation state v2",
+  "type": "object",
+  "required": ["type", "protocol", "world", "generation", "tick", "entities"],
+  "properties": {
+    "type": {"const": "state"},
+    "protocol": {"type": "integer", "const": 1},
+    "world": {"type": "string"},
+    "generation": {"type": "integer", "minimum": 0},
+    "tick": {"type": "integer", "minimum": 0},
+    "time": {"type": "number"},
+    "paused": {"type": "boolean"},
+    "mode": {"enum": ["simulation", "hybrid"]},
+    "control_mode": {"enum": ["manual", "autonomous", "px4"]},
+    "time_scale": {"enum": [0.5, 1, 2, 5]},
+    "environment": {"$ref": "#/$defs/environment"},
+    "algorithm": {"type": "object", "required": ["name", "running"]},
+    "entities": {"type": "array", "items": {"$ref": "#/$defs/entity"}}
+  },
+  "$defs": {
+    "environment": {
+      "type": "object",
+      "required": ["wind_speed", "wave_height", "current_speed", "visibility"],
+      "properties": {
+        "wind_speed": {"type": "number"}, "wind_direction": {"type": "number"},
+        "wave_height": {"type": "number"}, "current_speed": {"type": "number"},
+        "current_direction": {"type": "number"}, "visibility": {"type": "number"}
+      }
+    },
+    "entity": {
+      "type": "object",
+      "required": ["id", "kind", "ned", "rpy_deg", "dynamics", "samples"],
+      "properties": {
+        "id": {"type": "string"}, "kind": {"type": "string"},
+        "ned": {"type": "array", "minItems": 3, "maxItems": 3},
+        "rpy_deg": {"type": "array", "minItems": 3, "maxItems": 3},
+        "path_ne": {"type": "array"},
+        "dynamics": {"type": "object", "required": ["model", "eta", "nu"]},
+        "samples": {"type": "array"}
+      }
+    }
+  }
+}

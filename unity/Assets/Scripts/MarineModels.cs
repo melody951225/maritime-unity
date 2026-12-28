@@ -48,6 +48,20 @@ public partial class Coast {
         Hull(t,.175f,.198f,1,1.02f,ivory);
         Box(t,new Vector3(0,.213f,-.14f),new Vector3(.45f,.026f,1.35f),rubber);
         float h=ferry?.4f:.24f;
+        if(!ferry){
+            Box(t,new Vector3(0,.234f,-.52f),new Vector3(.32f,.045f,.43f),ivory);
+            for(int j=0;j<7;j++)
+                Box(t,new Vector3(0,.26f,-.68f+j*.053f),new Vector3(.29f,.01f,.041f),navy);
+            for(int side=-1;side<=1;side+=2){
+                var x=side*.13f;
+                Box(t,new Vector3(x,.12f,-.99f),new Vector3(.123f,.17f,.13f),navy);
+                Rod(t,new Vector3(x,.08f,-1),new Vector3(x,-.09f,-1),.064f,rubber);
+                Rod(t,new Vector3(x,h+.17f,.01f),new Vector3(x,h+.4f,-.03f),.009f,rubber);
+                Rod(t,new Vector3(x,.224f,.57f),new Vector3(x,.27f,.57f),.034f,navy);
+                Rod(t,new Vector3(x,.27f,.57f),new Vector3(x,.28f,.57f),.058f,ivory);
+            }
+            Rod(t,new Vector3(0,h+.246f,.26f),new Vector3(0,h+.246f,.30f),.064f,glass);
+        }
         if(ferry){
             Box(t,new Vector3(0,.30f,-.11f),new Vector3(.4f,.18f,1.28f),ivory);
             Box(t,new Vector3(0,.395f,-.11f),new Vector3(.45f,.035f,1.34f),orange);
@@ -79,6 +93,49 @@ public partial class Coast {
             Rod(t,new Vector3(x,.29f,.55f),new Vector3(0,.29f,.94f),.011f,ivory);
             for(int i=0;i<5;i++)
                 Rod(t,new Vector3(.246f*s,.06f,-.67f+i*.28f),new Vector3(.246f*s,.19f,-.67f+i*.28f),.034f,rubber);
+        }
+    }
+    void Drone(Transform t){
+        Part(t,"Fuselage",PrimitiveType.Sphere,Vector3.zero,new Vector3(.54f,.31f,.84f),ivory);
+        Box(t,new Vector3(0,.11f,-.06f),new Vector3(.32f,.12f,.46f),navy);
+        Box(t,new Vector3(0,.174f,-.06f),new Vector3(.16f,.015f,.28f),orange);
+        Rod(t,Vector3.zero,Vector3.down*.23f,.085f,rubber);
+        Part(t,"Gimbal",PrimitiveType.Sphere,new Vector3(0,-.22f,.12f),Vector3.one*.21f,navy);
+        Rod(t,new Vector3(0,-.22f,.17f),new Vector3(0,-.22f,.25f),.12f,glass);
+        for(int i=-1;i<=1;i+=2){
+            Rod(t,new Vector3(i*.29f,-.38f,-.32f),new Vector3(i*.29f,-.38f,.32f),.035f,rubber);
+            for(int j=-1;j<=1;j+=2){
+                Rod(t,new Vector3(i*.14f,0,j*.15f),new Vector3(i*.29f,-.38f,j*.21f),.034f,navy);
+                var p=new Vector3(i*.52f,.06f,j*.52f);
+                Rod(t,p*.22f,p,.072f,navy);
+                Rod(t,p-Vector3.up*.06f,p+Vector3.up*.08f,.155f,rubber);
+                Rod(t,p,p+Vector3.up*.04f,.16f,j>0?Color.green:Color.red);
+                Rod(t,p+Vector3.up*.08f,p+Vector3.up*.13f,.065f,ivory);
+                var hub=p+Vector3.up*.1f;
+                var rot=Quaternion.Euler(0,35*i+55*j+15,0);
+                for(int k=-1;k<=1;k+=2){
+                    Box(t,hub+rot*Vector3.right*(k*.16f),new Vector3(.31f,.015f,.054f),rubber).transform.localRotation=rot;
+                    Box(t,hub+rot*Vector3.right*(k*.318f),new Vector3(.04f,.017f,.054f),orange).transform.localRotation=rot;
+                }
+            }
+        }
+    }
+    void Submersible(Transform t){
+        var yellow=new Color(1,.68f,.035f);
+        void Band(float a,float b,float d,Color c)=>Rod(t,Vector3.forward*a,Vector3.forward*b,d,c);
+        Band(-.58f,.61f,.435f,yellow);
+        Part(t,"Sonar nose",PrimitiveType.Sphere,Vector3.forward*.61f,new Vector3(.435f,.435f,.68f),navy);
+        Part(t,"Tail fairing",PrimitiveType.Sphere,Vector3.back*.56f,new Vector3(.434f,.434f,.68f),yellow);
+        foreach(float z in new[]{-.55f,-.27f,.31f,.57f})Band(z,z+.028f,.442f,navy);
+        Band(-.04f,.05f,.446f,orange);
+        Box(t,new Vector3(0,.217f,-.13f),new Vector3(.13f,.06f,.23f),navy);
+        Rod(t,Vector3.up*.23f+Vector3.back*.13f,Vector3.up*.34f+Vector3.back*.13f,.058f,orange);
+        Box(t,new Vector3(0,-.212f,.17f),new Vector3(.18f,.06f,.21f),rubber);
+        Band(-.99f,-.82f,.09f,navy);
+        for(int i=0;i<4;i++){
+            var q=Quaternion.Euler(0,0,i*90);
+            Box(t,q*new Vector3(0,.26f,-.69f),new Vector3(.027f,.35f,.17f),navy).transform.localRotation=q*Quaternion.Euler(-22,0,0);
+            Box(t,q*new Vector3(0,.096f,-.934f),new Vector3(.062f,.142f,.019f),orange).transform.localRotation=q*Quaternion.Euler(0,34,0);
         }
     }
     void Beacon(Transform t){

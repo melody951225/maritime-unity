@@ -86,7 +86,7 @@ class DVLSensor:
             current_velocity: 洋流速度 (世界坐标, 可选)
             dt: 时间步长
         """
-        depth = -position[2]  # NED: z 向下为正
+        depth = position[2]  # NED: z 向下为正
         height_above_seabed = seabed_depth - depth
 
         # 底跟踪检测

@@ -11,9 +11,14 @@ public sealed partial class SeaView {
     }
     static readonly Color ink=new Color(.022f,.065f,.104f,.97f), aqua=new Color(.2f,.93f,.82f),
         gold=new Color(1,.72f,.24f), grid=new Color(.14f,.28f,.35f);
-    float scaleUI => Mathf.Min(Screen.width/1130f,Screen.height/745f,1.35f);
+    float scaleUI => Mathf.Min(Screen.width/1200f,Screen.height/800f,Mathf.Max(1,Screen.height/940f));
     float Height => Screen.height/scaleUI;
     float Width => Screen.width/scaleUI;
+    float Left=>Mathf.Clamp(Width*.148f,198,260);
+    float Right=>Mathf.Clamp(Width*.30f,410,640);
+    float Bottom=>Height-142;
+    string feed="RGB";
+    string workspace="SENSORS";
     Rect floating;
     string tab,channel,expanded;
     Camera lens;
@@ -35,6 +40,31 @@ public sealed partial class SeaView {
         Fill(new Rect(a.x,a.y,d.magnitude,thickness),c);
         GUI.matrix=matrix;
     }
+    // GUI.DrawTexture does not clip to the plot rectangle. Keep telemetry strokes
+    // inside their owning panel so stale history cannot draw across the 3D view.
+    static bool ClipSegment(Rect r,ref Vector2 a,ref Vector2 b){
+        float dx=b.x-a.x,dy=b.y-a.y;
+        float t0=0f,t1=1f;
+        bool Clip(float p,float q){
+            if(Mathf.Abs(p)<0.00001f)return q>=0f;
+            float t=q/p;
+            if(p<0f){if(t>t1)return false;if(t>t0)t0=t;}
+            else {if(t<t0)return false;if(t<t1)t1=t;}
+            return true;
+        }
+        if(!Clip(-dx,a.x-r.xMin)||!Clip(dx,r.xMax-a.x)||
+           !Clip(-dy,a.y-r.yMin)||!Clip(dy,r.yMax-a.y))return false;
+        var start=a; a=start+new Vector2(dx,dy)*t0; b=start+new Vector2(dx,dy)*t1;
+        return true;
+    }
+    static void PlotLine(Rect clip,Vector2 a,Vector2 b,Color color,float thickness){
+        // RotateAroundPivot operates in the current GUI group. Drawing in a
+        // clipped local group prevents the transformed texture from escaping
+        // into the 3D viewport when the plot is partially off screen.
+        GUI.BeginGroup(clip);
+        Line(a-clip.position,b-clip.position,color,thickness);
+        GUI.EndGroup();
+    }
     static void Label(Rect r,string text,Color c){
         var old=GUI.contentColor;
         GUI.contentColor=c;
@@ -42,12 +72,16 @@ public sealed partial class SeaView {
         GUI.contentColor=old;
     }
     void LateUpdate(){
-        if(state==null||selected==null||muted.Contains(selected))return;
+        if(cam && Screen.width>0 && Screen.height>0){
+            cam.rect=new Rect(Left/Width,142/Height,1-(Left+Right)/Width,Bottom/Height);
+            if(cam.orthographic)cam.orthographicSize=Mathf.Max(105,105/cam.aspect);
+        }
+        if(state==null||selected==null||feed!="RGB"||muted.Contains(selected))return;
         if(rendered==state&&renderedId==selected)return;
         if(!lens){
             lens=new GameObject("Sensor RGB").AddComponent<Camera>();
             lens.enabled=false;
-            lens.targetTexture=rgb=new RenderTexture(640,360,24);
+            lens.targetTexture=rgb=new RenderTexture(1280,720,24);
             lens.aspect=16f/9;
             lens.clearFlags=CameraClearFlags.Skybox;
         }
@@ -77,7 +111,7 @@ public sealed partial class SeaView {
     void Scope(Rect r,Sample s){
         bool fan=s.sensor=="sonar";
         float angle=fan?s.fov/2:Mathf.PI;
-        float radius=r.height*(fan?.81f:.43f);
+        float radius=Mathf.Min(r.width*.46f,r.height*(fan?.81f:.43f));
         var center=new Vector2(r.x+r.width*.5f,r.y+r.height*(fan?.91f:.5f));
         Vector2 Point(float a,float d)=>center+new Vector2(Mathf.Sin(a),-Mathf.Cos(a))*d;
         var hits=s.detections??Array.Empty<Hit>();
@@ -122,8 +156,10 @@ public sealed partial class SeaView {
         Vector2 XY(int t,double v)=>new Vector2(r.xMax-(state.tick-t)*r.width/510,r.yMax-6-(r.height-12)*(float)((v-min)/Math.Max(1e-10,max-min)));
         for(int i=1;i<series.Count;i++){
             var a=series[i-1];var b=series[i];
-            Line(XY(a.tick,a.value.truth),XY(b.tick,b.value.truth),gold,2);
-            Line(XY(a.tick,a.value.measured),XY(b.tick,b.value.measured),aqua,2);
+            var truthA=XY(a.tick,a.value.truth); var truthB=XY(b.tick,b.value.truth);
+            if(ClipSegment(r,ref truthA,ref truthB))PlotLine(r,truthA,truthB,gold,2);
+            var measuredA=XY(a.tick,a.value.measured); var measuredB=XY(b.tick,b.value.measured);
+            if(ClipSegment(r,ref measuredA,ref measuredB))PlotLine(r,measuredA,measuredB,aqua,2);
         }
         GUI.Label(r,"  "+metric.label+"  /  "+metric.unit+"     10 s");
     }
@@ -168,57 +204,102 @@ public sealed partial class SeaView {
         Plot(new Rect(r.x,y,r.width,r.yMax-y),tab,active);
     }
     Body current;
-    void Panel(){
-        float x=Width-419;
-        Fill(new Rect(x-12,12,420,Height-88),ink);
-        Label(new Rect(x,20,250,26),"SENSORS   /   "+selected,aqua);
-        GUI.enabled=!Reviewing;
-        if(GUI.Button(new Rect(x+235,19,72,22),muted.Contains(selected)?"RGB OFF":"RGB ON"))Toggle("RGB",muted.Contains(selected));
-        GUI.enabled=true;
-        if(GUI.Button(new Rect(x+310,19,86,22),"Enlarge"))Expand("RGB");
-        CameraPanel(new Rect(x,47,396,204));
-        var devices=current.devices??current.samples?.Select(v=>v.sensor).ToArray()??Array.Empty<string>();
-        if(devices.Length==0)return;
-        if(!devices.Contains(tab))tab=devices[0];
-        float w=396f/devices.Length;
-        for(int i=0;i<devices.Length;i++){
-            var name=devices[i];
-            GUI.backgroundColor=name==tab?aqua:Color.white;
-            if(GUI.Button(new Rect(x+i*w,258,w-1,26),name.ToUpperInvariant())){
-                tab=name;scroll=Vector2.zero;channel=null;
+    bool Key(Rect r,string name,bool active){
+        var old=GUI.backgroundColor;
+        GUI.backgroundColor=active?aqua:Color.white;
+        bool hit=GUI.Button(r,name);
+        GUI.backgroundColor=old;
+        if(active)Fill(new Rect(r.x+3,r.yMax-3,r.width-6,2),aqua);
+        return hit;
+    }
+    static readonly string[] feeds={"radar","RGB","sonar"}, instruments={"gps","imu","dvl"};
+    [Serializable] class AlgorithmCommand { public string op="algorithm", action, name; }
+    void Algorithm(string action,string name=null){
+        if(Reviewing)return;
+        Send(JsonUtility.ToJson(new AlgorithmCommand{action=action,name=name}));
+    }
+    void Workstation(Rect r){
+        var a=state.algorithm;
+        string title=a==null?"No algorithm status":$"{a.name}   /   {(a.running?"RUNNING":"STOPPED")}";
+        Label(new Rect(r.x,r.y,r.width,30),"ALGORITHM WORKSTATION",aqua);
+        GUI.Label(new Rect(r.x,r.y+34,r.width,34),title);
+        if(a!=null&&!string.IsNullOrEmpty(a.error))GUI.Label(new Rect(r.x,r.y+70,r.width,48),a.error);
+        if(GUI.Button(new Rect(r.x,r.y+88,120,28),"Load Hold"))Algorithm("load","hold_heading");
+        if(GUI.Button(new Rect(r.x+130,r.y+88,90,28),"Start"))Algorithm("start");
+        if(GUI.Button(new Rect(r.x+230,r.y+88,90,28),"Stop"))Algorithm("stop");
+        GUI.Label(new Rect(r.x,r.y+135,r.width,70),"插件接口：algorithms/*.py\nAlgorithm.reset(sim) / step(sim)");
+    }
+    void Bank(Rect r,string[] channels,ref string choice,bool upper,string[] devices){
+        bool Has(string name)=>name=="RGB"||devices.Contains(name);
+        if(!Has(choice))choice=channels.FirstOrDefault(Has);
+        float w=r.width/3;
+        for(int i=0;i<3;i++){
+            string name=channels[i];
+            GUI.enabled=Has(name);
+            if(Key(new Rect(r.x+i*w,r.y,w-2,30),name.ToUpperInvariant(),choice==name)){
+                choice=name;channel=null;scroll=Vector2.zero;
             }
         }
-        GUI.backgroundColor=Color.white;
-        bool off=current.disabled?.Contains(tab)==true;
-        GUI.enabled=!Reviewing && current.devices!=null;
-        if(GUI.Button(new Rect(x,291,175,24),tab.ToUpperInvariant()+(off?" OFF   /   Enable":" ON   /   Disable")))Toggle(tab,off);
         GUI.enabled=true;
-        if(GUI.Button(new Rect(x+310,291,86,24),"Enlarge"))Expand("Data");
-        Details(current,new Rect(x,321,396,Height-406));
+        if(choice==null)return;
+        bool off=choice=="RGB"?muted.Contains(selected):current.disabled?.Contains(choice)==true;
+        GUI.enabled=!Reviewing && (choice=="RGB"||current.devices!=null);
+        if(GUI.Button(new Rect(r.x,r.y+35,152,25),off?"OFF  /  Enable":"ON  /  Disable"))Toggle(choice,off);
+        GUI.enabled=true;
+        if(GUI.Button(new Rect(r.xMax-95,r.y+35,95,25),"Enlarge"))Expand(upper?"Feed":"Data");
+        var content=new Rect(r.x,r.y+65,r.width,r.height-65);
+        if(upper)ShowFeed(content);else Details(current,content);
+    }
+    void ShowFeed(Rect r){
+        if(feed=="RGB"){CameraPanel(r);return;}
+        var sample=current.samples?.FirstOrDefault(v=>v.sensor==feed);
+        if(sample!=null)Scope(r,sample);
+        else GUI.Label(r,current.disabled?.Contains(feed)==true?"Sampling disabled":"Waiting for sample");
+    }
+    void Panel(){
+        float x=Width-Right;
+        Fill(new Rect(x,0,Right,Bottom),ink);
+        Label(new Rect(x+12,7,Right-24,24),"SENSORS    /    "+selected,aqua);
+        string[] workspaces={"SENSORS","ALGORITHM","LOG"};
+        float ww=(Right-24)/3f;
+        for(int i=0;i<3;i++)if(Key(new Rect(x+12+i*ww,34,ww-2,25),workspaces[i],workspace==workspaces[i]))workspace=workspaces[i];
+        if(workspace=="ALGORITHM") { Workstation(new Rect(x+12,70,Right-24,Bottom-82)); return; }
+        if(workspace=="LOG"){
+            GUI.Label(new Rect(x+12,70,Right-24,40),$"{status}\nmode {state.mode}  time scale {state.time_scale:F1}x");
+            GUI.Label(new Rect(x+12,120,Right-24,100),"控制报文与状态日志\nTCP JSON / 10 Hz state stream\nPX4: "+(state.mavlink_enabled?"connected":"not connected"));
+            return;
+        }
+        var devices=current.devices??current.samples?.Select(v=>v.sensor).ToArray()??Array.Empty<string>();
+        float split=70+(Bottom-70)*.45f;
+        Bank(new Rect(x+12,70,Right-24,split-76),feeds,ref feed,true,devices);
+        Bank(new Rect(x+12,split+4,Right-24,Bottom-split-12),instruments,ref tab,false,devices);
     }
     void Expand(string kind){
         expanded=kind;
-        floating=new Rect(Width*.12f,32,Width*.72f,Height-124);
+        floating=new Rect(Width*.12f,32,Width*.72f,Bottom-50);
     }
     void WindowContent(int id){
         var r=new Rect(10,34,floating.width-20,floating.height-44);
-        if(expanded=="RGB")CameraPanel(r);else Details(current,r);
+        if(expanded=="Feed")ShowFeed(r);else Details(current,r);
         if(GUI.Button(new Rect(floating.width-74,4,68,24),"Close"))expanded=null;
         GUI.DragWindow(new Rect(0,0,floating.width-80,32));
     }
     void OnGUI(){
         var original=GUI.matrix;
         GUI.matrix=Matrix4x4.Scale(new Vector3(scaleUI,scaleUI,1));
-        Fill(new Rect(12,12,210,Height-80),ink);
+        if(Screen.width<=0||Screen.height<=0)return;
         Controls();
         Timeline();
         current=state?.entities?.FirstOrDefault(v=>v.id==selected);
         if(current!=null){
+            Helm(current);
             Panel();
             if(expanded!=null){
-                floating=GUI.Window(6371,floating,WindowContent,selected+"   /   "+(expanded=="RGB"?"RGB":tab));
+                floating.width=Mathf.Min(Width-20,floating.width);
+                floating.height=Mathf.Min(Bottom-10,floating.height);
+                floating=GUI.Window(6371,floating,WindowContent,selected+"   /   "+(expanded=="Feed"?feed:tab));
                 floating.x=Mathf.Clamp(floating.x,0,Width-floating.width);
-                floating.y=Mathf.Clamp(floating.y,0,Height-floating.height-65);
+                floating.y=Mathf.Clamp(floating.y,0,Bottom-floating.height);
             }
         }
         GUI.matrix=original;
