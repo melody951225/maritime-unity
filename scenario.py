@@ -7,7 +7,7 @@ BASE = Path(__file__).resolve().parent
 WORLDS = BASE / "worlds"
 PLATFORMS = BASE / "platforms"
 KINDS = {"USV", "UAV", "UUV"}
-DEVICES = {"gps", "imu", "radar", "sonar", "dvl", "lidar"}
+DEVICES = {"gps", "imu", "radar", "sonar", "dvl", "lidar", "sidescan"}
 TERRAINS = ("harbor", "offshore", "islands", "underwater", "custom")
 DEFAULTS = {"USV": "usv/monohull_01", "UAV": "uav/quadrotor_01", "UUV": "uuv/torpedo_01"}
 
@@ -85,11 +85,26 @@ def dynamics(p):
         for k in ("linear_damping", "quadratic_damping", "added_mass"):
             if k in d:
                 vector(d[k], 6, 0, 1e8)
+    elif kind=="UAV" and d.get("type")=="multirotor_6dof":
+        vector(phys["inertia"],3,.000001,100)
+        vector(d["linear_drag"],3,0,100)
+        vector(d["velocity_ki"],3,0,100)
+        vector(d["velocity_kp"],3,.001,100)
+        for k in ("max_thrust","arm_length","max_tilt_deg","max_speed","max_vertical_speed","max_yaw_rate_deg","attitude_time_constant"):
+            number(d[k],.001,1000)
+    elif kind=="UUV" and d.get("type")=="fossen_6dof":
+        vector(phys["inertia"],3,.000001,100)
+        for k in ("linear_damping","quadratic_damping","added_mass"):
+            vector(d[k],6,0,1e5)
+        for k in ("max_thruster_force","max_yaw_moment","buoyancy_newtons","max_speed","max_vertical_speed","max_yaw_rate_deg"):
+            number(d[k],.001,1e5)
+
+        vector(d["velocity_kp"],3,.001,100)
+    elif d.get("type")=="reduced_"+kind.lower():
+        for k in ("acceleration","yaw_rate","drag"):
+            number(d[k],.0001,1000)
     else:
-        if d["type"] != "reduced_"+kind.lower():
-            raise ValueError("unsupported dynamics")
-        for k in ("acceleration", "yaw_rate", "drag"):
-            number(d[k], .0001, 1000)
+        raise ValueError("unsupported dynamics model")
 
 
 def geometry(c):
@@ -121,9 +136,14 @@ def mounts(items, cameras=False):
                      rpy_deg=vector(m.get("rpy_deg", [0, 0, 0]), 3, -360, 360))
         if cameras:
             mount["fov"] = number(m.get("fov", 60), 5, 160)
-        elif name in ("lidar", "radar", "sonar"):
-            mount["range"] = number(m.get("range", {"lidar":150,"sonar":200,"radar":5000}[name]), 1, 10000)
+        elif name in ("lidar", "radar", "sonar", "sidescan"):
+            mount["range"] = number(m.get("range", {"lidar":150,"sonar":200,"radar":5000,"sidescan":45}[name]), 1, 10000)
             mount["fov"] = number(m.get("fov", 130 if name=="sonar" else 360), 1, 360)
+            if name=="radar":
+                mount["rpm"]=number(m.get("rpm",24),3,60)
+                mount["frequency_hz"]=number(m.get("frequency_hz",9.4e9),1e8,1e11)
+            elif name in ("sonar","sidescan"):
+                mount["frequency_hz"]=number(m.get("frequency_hz",150000 if name=="sonar" else 600000),1000,1e6)
             if name=="lidar":
                 beams = m.get("beams",180)
                 if type(beams) is not int or not 4 <= beams <= 720:
@@ -211,10 +231,12 @@ def resolve(item):
 
 def prepare(spec, world):
     record(spec)
-    unknown = spec.keys()-{"depth","seed","terrain","prefab","environment","entities"}
+    unknown = spec.keys()-{"depth","seed","terrain","prefab","environment","entities","origin"}
     if unknown:
         raise ValueError(f"unknown scene fields: {sorted(unknown)}")
     depth = number(spec["depth"], 1, 11000)
+    origin=vector(spec.get("origin",[30,120]),2,-180,180)
+    number(origin[0],-90,90)
     seed = spec.get("seed", 42)
     if type(seed)!=int or not 0<=seed<=2147483647:
         raise ValueError("invalid seed")
@@ -234,5 +256,5 @@ def prepare(spec, world):
             entities[p["id"]] = p
         except (ValueError, TypeError, KeyError, OSError) as e:
             raise ValueError(f"object {index+1}: {e}") from e
-    return dict(terrain=terrain,prefab=prefab,seed=seed,depth=depth,
+    return dict(terrain=terrain,prefab=prefab,seed=seed,depth=depth,origin=origin,
                 environment=spec.get("environment",{}),entities=list(entities.values()))

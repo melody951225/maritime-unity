@@ -21,6 +21,7 @@ public sealed partial class SeaView {
         if(b.embedded && coast.imported)return root;
         var c=b.collision;
         var asset=Resources.Load<GameObject>("Models/"+(b.model??b.kind));
+        if(!asset && SurveyModels.Build(b.model,root.transform))return root;
         if(!asset && b.model!=b.kind)asset=Resources.Load<GameObject>("Models/"+b.kind);
         GameObject visual;
         if(asset)visual=Instantiate(asset,root.transform,false);

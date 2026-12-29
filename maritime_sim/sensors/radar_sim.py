@@ -11,6 +11,7 @@
 """
 
 import numpy as np
+from .propagation import radar_snr_db
 from typing import List, Optional
 
 
@@ -33,7 +34,7 @@ class RadarSensor:
         update_rate: float = 10.0,
         range_noise_stddev: float = 0.5,
         angle_noise_stddev: float = 0.1,
-        rng=None,
+        rng=None, frequency=9.4e9, rpm=24,
     ):
         self.rng = rng if rng is not None else np.random.default_rng()
         self.name = name
@@ -67,7 +68,10 @@ class RadarSensor:
 
         # 当前旋转角度 (用于动画)
         self.current_angle = 0.0
-        self.rotation_speed = 2 * np.pi * (update_rate / 60.0)  # rad/s
+        self.frequency = frequency
+        self.rotation_period_s = 60 / rpm
+        self.rotation_speed = 2 * np.pi / self.rotation_period_s
+        self.step_angle = self.rotation_speed / update_rate  # rad/s
 
     def set_clutter(self, sea_clutter: float = 0.01, rain_clutter: float = 0.0):
         """设置杂波级别"""
@@ -80,7 +84,7 @@ class RadarSensor:
         radar_orientation: np.ndarray,
         target_positions: List[np.ndarray],
         target_rcs: Optional[List[float]] = None,
-        render_ppi: bool = True,
+        render_ppi: bool = True, beam_center=0., beam_width=2*np.pi,
     ) -> list:
         """
         执行一次雷达扫描
@@ -123,10 +127,12 @@ class RadarSensor:
             if abs(elevation) > self.vertical_fov / 2:
                 continue
 
-            # 信噪比 SNR (简化雷达方程)
-            # SNR ∝ RCS / R^4
-            snr = rcs / (distance ** 4) * 1e12  # 归一化 (提高增益确保短距离可靠检测)
-            snr_db = 10 * np.log10(max(snr, 1e-10))
+            offset = (azimuth-beam_center+np.pi) % (2*np.pi)-np.pi
+            if not -beam_width/2 <= offset < beam_width/2:
+                continue
+            # 0.015 dB/km one-way clear air and empirical near-field clutter penalty.
+            snr_db = radar_snr_db(distance, rcs, self.frequency) - .03*distance/1000
+            snr_db -= 10*np.log10(1+10*self.sea_clutter_level*np.exp(-distance/250))
 
             # 检测概率 (基于 SNR): SNR>5dB时确定性检测
             if snr_db < 0:
@@ -137,7 +143,7 @@ class RadarSensor:
                     continue
 
             # 添加噪声
-            measured_range = distance + self.rng.normal(0, self.range_noise_stddev)
+            measured_range = max(0., distance + self.rng.normal(0, self.range_noise_stddev))
             measured_azimuth = azimuth + self.rng.normal(0, self.angle_noise_stddev)
             measured_elevation = elevation + self.rng.normal(0, self.angle_noise_stddev)
 

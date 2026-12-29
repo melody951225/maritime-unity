@@ -10,6 +10,7 @@
 """
 
 import numpy as np
+from .propagation import sound_speed, absorption_db_km
 from typing import List, Optional
 
 
@@ -29,7 +30,7 @@ class SonarSensor:
         vertical_fov: float = 20.0,
         beam_count: int = 512,
         update_rate: float = 5.0,
-        frequency: float = 900e3,
+        frequency: float = 150e3,
         sound_speed: float = 1500.0,
         absorption_coeff: float = 0.001,
         rng=None,
@@ -43,6 +44,7 @@ class SonarSensor:
         self.beam_count = beam_count
         self.update_rate = update_rate
         self.frequency = frequency
+        self.temperature, self.salinity, self.water_depth, self.ph = 10.,35.,0.,8.
         self.sound_speed = sound_speed
         self.absorption_coeff = absorption_coeff  # dB/m
 
@@ -115,6 +117,8 @@ class SonarSensor:
         返回:
             检测列表
         """
+        self.sound_speed = sound_speed(self.temperature,self.salinity,self.water_depth)
+        self.absorption_coeff = absorption_db_km(self.frequency,self.temperature,self.salinity,self.water_depth,self.ph)/1000
         if target_reflectivities is None:
             target_reflectivities = [0.8] * len(target_positions)
 
@@ -146,7 +150,7 @@ class SonarSensor:
 
             # 仰角
             elevation = np.arctan2(-delta[2], horiz_dist)
-            if abs(elevation - pitch) > self.vertical_fov:
+            if refl<=0 or abs(elevation - pitch) > self.vertical_fov/2:
                 continue
 
             # 声纳方程: SL - 2*TL + TS > DT
@@ -158,7 +162,7 @@ class SonarSensor:
             noise_level = 60  # 环境噪声 (dB)
             snr = echo_level - noise_level
 
-            if snr < 0:  # 低阈值确保可靠检测
+            if snr < 8:
                 continue
 
             # 映射到声纳图像
@@ -188,8 +192,10 @@ class SonarSensor:
 
             self.detections.append({
                 'target_index': i,
-                'range': float(distance),
-                'azimuth': float(azimuth),
+                'range': float(max(0.,distance+self.rng.normal(0,self.range_resolution/4))),
+                'delay_s': float(2*distance/self.sound_speed),
+                'tl_db': float(tl),
+                'azimuth': float(azimuth+self.rng.normal(0,self.horizontal_fov/self.beam_count/2)),
                 'intensity': float(intensity),
                 'snr_db': float(snr),
                 'beam_index': int(beam_idx),

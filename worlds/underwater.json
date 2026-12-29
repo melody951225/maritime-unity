@@ -16,7 +16,8 @@
       "sensors": [
         "imu",
         "dvl",
-        "sonar"
+        "sonar",
+        "sidescan"
       ],
       "platform": "uuv/torpedo_01"
     },

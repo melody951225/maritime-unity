@@ -6,9 +6,9 @@ public static class Verify {
     static int phase, stage;
     static double until;
     public static void Run(){
-        foreach(var name in new[]{"harbor","islands","offshore","underwater"})ScenarioStudio.VerifyRoundTrip(name);
+        foreach(var name in new[]{"harbor","islands","offshore","underwater","helsinki_harbor"})ScenarioStudio.VerifyRoundTrip(name);
         ScenarioStudio.VerifyPort();
-        Debug.Log("STUDIO_CHECK 4 round trips");
+        Debug.Log("STUDIO_CHECK 5 round trips");
         SessionState.SetBool("checking",true);
         EditorApplication.EnterPlaymode();
     }
@@ -49,10 +49,10 @@ public static class Verify {
             }
             return;
         }
-        var names=new[]{"harbor","offshore","islands","underwater","harbor"};
+        var names=new[]{"harbor","offshore","islands","underwater","helsinki_harbor","harbor"};
         string expected=names[phase];
         if(state.world!=expected)return;
-        if(state.entities.Length!=new[]{17,5,12,10,17}[phase]) {EditorApplication.Exit(3);return;}
+        if(state.entities.Length!=new[]{17,5,12,10,41,17}[phase]) {EditorApplication.Exit(3);return;}
         foreach(var b in state.entities){
             var root=view.Locate(b.id);
             if(root.GetComponentsInChildren<Collider>().Count(c=>c.enabled && c.gameObject.layer==SeaView.ProxyLayer)!=1){
@@ -60,6 +60,16 @@ public static class Verify {
             }
             var p=root.position;
             if(Vector3.Distance(p,new Vector3(b.ned[1],-b.ned[2],b.ned[0]))>.001f){EditorApplication.Exit(4);return;}
+        }
+        if(expected=="helsinki_harbor"){
+            if(state.tick<15)return;
+            if(!GameObject.Find("HelsinkiHarbor/HelsinkiHarbor") ||
+               !view.Locate("wamv").Find("WamV") || !view.Locate("blue").Find("BlueROV2") ||
+               !view.Locate("x500").Find("X500") ||
+               !state.entities.First(e=>e.id=="blue").samples.Any(s=>s.sensor=="sidescan" && s.image_row?.Length==256 && s.image_row.Max()>0) ||
+               !state.entities.First(e=>e.id=="wamv").samples.Any(s=>s.sensor=="radar" && s.rotation_period_s>0)){
+                Debug.LogError("Survey assets or sensor data missing");EditorApplication.Exit(9);return;
+            }
         }
         view.SaveFrame();
         foreach(int mode in new[]{1,2}){

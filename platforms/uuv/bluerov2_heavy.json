@@ -1,0 +1,134 @@
+{
+  "name": "BlueROV2 Heavy",
+  "kind": "UUV",
+  "model": "UUV/BlueROV2",
+  "geometry": {
+    "length": 0.475,
+    "width": 0.575,
+    "height": 0.255
+  },
+  "physics": {
+    "mass": 13,
+    "inertia": [
+      0.25,
+      0.221,
+      0.356
+    ]
+  },
+  "dynamics": {
+    "type": "fossen_6dof",
+    "linear_damping": [
+      13.7,
+      1,
+      23,
+      0.5,
+      0.8,
+      0.1
+    ],
+    "quadratic_damping": [
+      14.1,
+      21.7,
+      19,
+      0.119,
+      0.047,
+      0.15
+    ],
+    "added_mass": [
+      1.272,
+      1.424,
+      3.736,
+      0.0378,
+      0.027,
+      0.0444
+    ],
+    "max_thruster_force": 38,
+    "max_yaw_moment": 8,
+    "buoyancy_newtons": 127.3,
+    "velocity_kp": [
+      1.4,
+      1.4,
+      1.6
+    ],
+    "max_speed": 1.5,
+    "max_vertical_speed": 0.7,
+    "max_yaw_rate_deg": 40
+  },
+  "sensors": [
+    "imu",
+    "dvl",
+    "sonar",
+    "sidescan"
+  ],
+  "mounts": [
+    {
+      "name": "sonar",
+      "offset": [
+        0.24,
+        0,
+        -0.04
+      ],
+      "rpy_deg": [
+        0,
+        -4,
+        0
+      ],
+      "range": 60,
+      "fov": 100
+    },
+    {
+      "name": "dvl",
+      "offset": [
+        -0.12,
+        0,
+        0.06
+      ],
+      "rpy_deg": [
+        0,
+        20,
+        0
+      ]
+    },
+    {
+      "name": "sidescan",
+      "offset": [
+        0,
+        0,
+        0.09
+      ],
+      "rpy_deg": [
+        0,
+        0,
+        0
+      ],
+      "range": 45,
+      "frequency_hz": 600000
+    }
+  ],
+  "cameras": [
+    {
+      "name": "front",
+      "offset": [
+        0.22,
+        0,
+        0
+      ],
+      "rpy_deg": [
+        0,
+        -5,
+        0
+      ],
+      "fov": 80
+    }
+  ],
+  "collision": {
+    "type": "box",
+    "offset": [
+      0,
+      0,
+      0.048
+    ],
+    "length": 0.475,
+    "width": 0.575,
+    "height": 0.255
+  }
+}

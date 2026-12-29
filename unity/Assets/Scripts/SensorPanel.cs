@@ -92,6 +92,7 @@ public sealed partial class SeaView {
         renderedId=selected;
     }
     void ReleaseMonitor(){
+        if(waterfall)Destroy(waterfall);
         if(lens)Destroy(lens.gameObject);
         if(rgb){rgb.Release();Destroy(rgb);}
     }
@@ -114,8 +115,8 @@ public sealed partial class SeaView {
         var center=new Vector2(r.x+r.width*.5f,r.y+r.height*(fan?.91f:.5f));
         Vector2 Point(float a,float d)=>center+new Vector2(Mathf.Sin(a),-Mathf.Cos(a))*d;
         var hits=s.detections??Array.Empty<Hit>();
-        float range=100;
-        foreach(var hit in hits)while(range<Mathf.Max(hit.true_range,hit.range))range*=2;
+        float range=s.range_max>0?s.range_max:100;
+        if(s.range_max<=0)foreach(var hit in hits)while(range<Mathf.Max(hit.true_range,hit.range))range*=2;
         Fill(r,new Color(.015f,.105f,.15f));
         if(Event.current.type==EventType.Repaint){
             for(int j=1;j<=4;j++){
@@ -123,14 +124,36 @@ public sealed partial class SeaView {
                 for(int i=0;i<72;i++)Line(Point((i/36f-1)*angle,d),Point(((i+1)/36f-1)*angle,d),grid);
             }
             for(int k=-4;k<=4;k++)Line(center,Point(k/4f*angle,radius),grid);
+            if(s.sensor=="radar" && s.rotation_period_s>0){
+                float beam=s.scan_azimuth_deg*Mathf.Deg2Rad;
+                for(int j=30;j>=0;j--)Line(center,Point(beam-j*.012f,radius),new Color(.18f,1,.52f,.2f-j*.006f),2);
+                Line(center,Point(beam,radius),aqua,2);
+                float peak=-999;
+                int count=0;
+                foreach(var ping in Recent(s)){
+                    float age=(s.tick-ping.tick)/(50*s.rotation_period_s);
+                    if(age>=1)break;
+                    foreach(var hit in ping.detections??Array.Empty<Hit>()){
+                        if(hit.range>range)continue;
+                        var at=Point(hit.azimuth,radius*hit.range/range);
+                        float size=Mathf.Clamp(hit.snr_db/7,3,8);
+                        Fill(new Rect(at.x-size/2,at.y-size/2,size,size),new Color(.44f,1,.42f,1-.8f*age));
+                        peak=Mathf.Max(peak,hit.snr_db);
+                        count++;
+                    }
+                }
+                GUI.Label(r,$"  {range:F0} m   {s.scan_azimuth_deg:F0}°   {count} echoes"+(count>0?$"   peak {peak:F1} dB":""));
+                return;
+            }
             foreach(var h in hits){
+                if(h.range>range||h.true_range>range)continue;
                 var p=Point(h.true_azimuth,radius*h.true_range/range);
                 Fill(new Rect(p.x-5,p.y-5,10,10),gold);
                 p=Point(h.azimuth,radius*h.range/range);
                 Fill(new Rect(p.x-3,p.y-3,6,6),aqua);
             }
         }
-        GUI.Label(r,$"  {hits.Length} returns    /    {range} m");
+        GUI.Label(r,$"  {hits.Length} returns  /  {range} m"+(s.sound_speed_m_s>0?$"  /  {s.sound_speed_m_s:F0} m/s  {s.absorption_db_km:F1} dB/km":""));
     }
     void Plot(Rect r,string sensor,Pair metric){
         Fill(r,new Color(.025f,.1f,.15f));
@@ -211,7 +234,7 @@ public sealed partial class SeaView {
         if(active)Fill(new Rect(r.x+3,r.yMax-3,r.width-6,2),aqua);
         return hit;
     }
-    static readonly string[] feeds={"radar","RGB","sonar","lidar"}, instruments={"gps","imu","dvl"};
+    static readonly string[] feeds={"radar","RGB","sonar","sidescan","lidar"}, instruments={"gps","imu","dvl"};
     [Serializable] class AlgorithmCommand { public string op="algorithm", action, name; }
     void Algorithm(string action,string name=null){
         if(Reviewing)return;
@@ -235,7 +258,7 @@ public sealed partial class SeaView {
         for(int i=0;i<channels.Length;i++){
             string name=channels[i];
             GUI.enabled=Has(name);
-            if(Key(new Rect(r.x+i*w,r.y,w-2,30),name.ToUpperInvariant(),choice==name)){
+            if(Key(new Rect(r.x+i*w,r.y,w-2,30),name=="sidescan"?"SSS":name.ToUpperInvariant(),choice==name)){
                 choice=name;channel=null;scroll=Vector2.zero;
             }
         }
@@ -257,7 +280,8 @@ public sealed partial class SeaView {
     void ShowFeed(Rect r){
         if(feed=="RGB"){CameraPanel(r);return;}
         var sample=current.samples?.FirstOrDefault(v=>v.sensor==feed);
-        if(sample!=null)Scope(r,sample);
+        if(sample!=null && feed=="sidescan")Waterfall(r,sample);
+        else if(sample!=null)Scope(r,sample);
         else GUI.Label(r,current.disabled?.Contains(feed)==true?"Sampling disabled":"Waiting for sample");
     }
     void Panel(){

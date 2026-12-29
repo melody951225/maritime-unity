@@ -113,3 +113,5 @@ Unity 与 Python 的 JSON 行协议现在支持以下全局命令：
 环境参数已经接入 USV Fossen 模型中的风、浪、流计算。UAV 和 UUV 仍使用简化动力学，后续可以按同一接口替换为六自由度模型。传感器图像目前仍在 Unity 内部渲染，外部图像流、ROS 2、共享内存和算法热加载属于后续阶段，不能在当前 JSON 状态流上直接宣称已经完成。
 
 当前开发顺序已经落实为：工作站布局和路径图层，统一状态与命令契约，六自由度状态接口，算法插件加载器，PX4/HIL 可选桥接，最后再选择 ROS 2、共享内存或 PyQt/QML 外壳。`contracts/state_v2.schema.json`、`contracts/commands.md` 和 `deployment_adapters.md` 是后续接口冻结的依据。海面绿色线条曾由透明海面材质的深度排序产生，现已改为不透明深度写入材质，并通过 Unity 场景回归验证。
+
+[赫尔辛基港区、WAM-V、X500、BlueROV2 与雷达及侧扫声纳使用指南](HARBOR.md) · `bash run.sh --world helsinki_harbor`

@@ -10,7 +10,7 @@ using UnityEngine;
 
 public class ScenarioStudio : EditorWindow {
     [Serializable] class StudioEnv {
-        public float wind_speed,wind_direction,wave_height,current_speed,current_direction,visibility=565;
+        public float wind_speed,wind_direction,wave_height,current_speed,current_direction,visibility=565,temperature_c=10,salinity_ppt=35,ph=8;
     }
     [Serializable] class StudioEntity {
         public string id,options,control="manual";
@@ -22,6 +22,7 @@ public class ScenarioStudio : EditorWindow {
     }
     [Serializable] class StudioDocument {
         public float depth=50;
+        public double[] origin={30,120};
         public int seed=42;
         public string terrain="harbor",prefab;
         public StudioEnv environment=new StudioEnv();
@@ -81,7 +82,7 @@ public class ScenarioStudio : EditorWindow {
     }
     void Action(string op,string name){
         try{
-            if(op!="open" && !string.IsNullOrEmpty(doc.prefab) && !Resources.Load<GameObject>("Worlds/"+doc.prefab))
+            if(op!="open" && !string.IsNullOrEmpty(doc.prefab) && !Resources.Load<GameObject>("Worlds/"+doc.prefab) && !(doc.prefab=="HelsinkiHarbor" && SurveyModels.Exists(doc.prefab)))
                 throw new InvalidDataException("Missing Worlds/"+doc.prefab);
             if(op=="open"){
                 doc=JsonUtility.FromJson<StudioDocument>(Run(op,name));
@@ -262,7 +263,7 @@ public class ScenarioStudio : EditorWindow {
         using(new EditorGUI.DisabledScope(profile<0 && (e.kind=="obstacle"||e.kind=="target"))){
         GUILayout.Label("Installed sensors",EditorStyles.miniBoldLabel);
         e.sensors??=Array.Empty<string>();
-        foreach(string sensor in new[]{"gps","imu","radar","sonar","dvl","lidar"}){
+        foreach(string sensor in new[]{"gps","imu","radar","sonar","dvl","lidar","sidescan"}){
             bool enabled=Array.IndexOf(e.sensors,sensor)>=0;
             bool next=EditorGUILayout.ToggleLeft(sensor.ToUpperInvariant(),enabled);
             if(next!=enabled){
@@ -294,6 +295,11 @@ public class ScenarioStudio : EditorWindow {
         if(GUILayout.Button("Sync world BoxColliders"))ExtractBoxes(Resources.Load<GameObject>("Worlds/"+doc.prefab));
         doc.depth=EditorGUILayout.FloatField("Depth / m",doc.depth);
         doc.seed=EditorGUILayout.IntField("Seed",doc.seed);
+        doc.origin[0]=EditorGUILayout.DoubleField("Latitude",doc.origin[0]);
+        doc.origin[1]=EditorGUILayout.DoubleField("Longitude",doc.origin[1]);
+        doc.environment.temperature_c=EditorGUILayout.FloatField("Temperature (C)",doc.environment.temperature_c);
+        doc.environment.salinity_ppt=EditorGUILayout.FloatField("Salinity (ppt)",doc.environment.salinity_ppt);
+        doc.environment.ph=EditorGUILayout.FloatField("pH",doc.environment.ph);
         doc.environment.wind_speed=EditorGUILayout.FloatField("Wind speed",doc.environment.wind_speed);
         doc.environment.wind_direction=EditorGUILayout.FloatField("Wind direction",doc.environment.wind_direction);
         doc.environment.wave_height=EditorGUILayout.FloatField("Wave height",doc.environment.wave_height);

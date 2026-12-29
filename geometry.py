@@ -111,9 +111,9 @@ class Shape:
 
 def visible(obj, device):
     c = obj.shape
-    if not obj.perception[device+"_visible"]:
+    if not obj.perception[("sonar" if device=="sidescan" else device)+"_visible"]:
         return False
-    if device=="sonar":
+    if device in ("sonar","sidescan"):
         return c.center[2]+c.h>=0
     if device=="radar":
         return c.center[2]-c.h<=0
@@ -122,20 +122,17 @@ def visible(obj, device):
 
 def echoes(origin, axes, objects, device):
     """Aim at closest surface, discard returns blocked by another visible proxy."""
-    positions, targets = [], []
-    for obj in objects:
-        point = obj.shape.nearest(origin)
-        d = point-origin
-        length = np.linalg.norm(d)
-        if length<1e-6:
-            continue
-        direction = (d/length)[None,:]
-        if any(other is not obj and other.shape.rays(origin,direction)[0]<length-1e-6
-               for other in objects):
-            continue
-        positions.append(axes.T @ d)
-        targets.append(obj)
-    return positions, targets
+    if not objects:
+        return [], []
+    delta=np.array([o.shape.nearest(origin)-origin for o in objects])
+    length=np.linalg.norm(delta,axis=1)
+    rays=delta/np.maximum(length[:,None],1e-9)
+    keep=length>1e-6
+    for i,obj in enumerate(objects):
+        blocked=obj.shape.rays(origin,rays)<length-1e-6
+        blocked[i]=False
+        keep &= ~blocked
+    return list(delta[keep]@axes), [objects[i] for i in np.flatnonzero(keep)]
 
 
 class Lidar:

@@ -10,7 +10,7 @@ from simulation import Simulation
 
 FIELDS = ("id", "ned", "heading", "speed", "pitch", "roll", "path_ne", "control", "sensors")
 ENV = dict(wind_speed=0, wind_direction=0, wave_height=0, current_speed=0,
-           current_direction=0, visibility=565)
+           current_direction=0, visibility=565,temperature_c=10,salinity_ppt=35,ph=8)
 
 
 def unpack(raw, name):
@@ -24,7 +24,7 @@ def unpack(raw, name):
         base["inherit"] = "sensors" not in original
         base.setdefault("control", "route" if base.get("path_ne") else "manual")
         entries.append(dict(**base, options=json.dumps(item, indent=2)))
-    return dict(depth=raw["depth"], seed=raw.get("seed", 42),
+    return dict(origin=raw.get("origin",[30,120]),depth=raw["depth"], seed=raw.get("seed", 42),
                 terrain=raw.get("terrain", name if name in scenario.TERRAINS else "offshore"),
                 prefab=raw.get("prefab", ""), environment={**ENV, **raw.get("environment", {})},
                 entities=entries)
@@ -32,6 +32,7 @@ def unpack(raw, name):
 
 def pack(draft):
     raw = {k: draft[k] for k in ("depth", "terrain", "seed", "environment")}
+    raw["origin"]=draft.get("origin",[30,120])
     if draft.get("prefab"):
         raw["prefab"] = draft["prefab"]
     raw["entities"] = []

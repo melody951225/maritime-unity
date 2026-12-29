@@ -1,0 +1,93 @@
+{
+  "name": "PX4 X500",
+  "kind": "UAV",
+  "model": "UAV/X500",
+  "geometry": {
+    "length": 0.41,
+    "width": 0.645,
+    "height": 0.285
+  },
+  "physics": {
+    "mass": 2.0,
+    "inertia": [
+      0.02167,
+      0.02167,
+      0.04
+    ]
+  },
+  "dynamics": {
+    "type": "multirotor_6dof",
+    "max_thrust": 34.19432,
+    "arm_length": 0.174,
+    "linear_drag": [
+      0.12,
+      0.12,
+      0.2
+    ],
+    "velocity_kp": [
+      1.5,
+      1.5,
+      2.2
+    ],
+    "velocity_ki": [
+      0.08,
+      0.08,
+      0.15
+    ],
+    "max_tilt_deg": 28,
+    "max_speed": 12,
+    "max_vertical_speed": 3,
+    "max_yaw_rate_deg": 100,
+    "attitude_time_constant": 0.14
+  },
+  "sensors": [
+    "gps",
+    "imu",
+    "lidar"
+  ],
+  "mounts": [
+    {
+      "name": "lidar",
+      "offset": [
+        0,
+        0,
+        -0.15
+      ],
+      "rpy_deg": [
+        0,
+        -90,
+        0
+      ],
+      "range": 80,
+      "fov": 180,
+      "beams": 180
+    }
+  ],
+  "cameras": [
+    {
+      "name": "front",
+      "offset": [
+        0,
+        0,
+        -0.12
+      ],
+      "rpy_deg": [
+        0,
+        -8,
+        0
+      ],
+      "fov": 78
+    }
+  ],
+  "collision": {
+    "type": "box",
+    "offset": [
+      0,
+      0,
+      0.086
+    ],
+    "length": 0.41,
+    "width": 0.645,
+    "height": 0.285
+  }
+}

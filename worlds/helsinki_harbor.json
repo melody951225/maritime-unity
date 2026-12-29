@@ -1,0 +1,892 @@
+{
+  "terrain": "custom",
+  "prefab": "HelsinkiHarbor",
+  "depth": 24,
+  "seed": 2026,
+  "environment": {
+    "visibility": 550,
+    "wave_height": 0.15,
+    "temperature_c": 12,
+    "salinity_ppt": 5,
+    "ph": 8
+  },
+  "entities": [
+    {
+      "id": "wamv",
+      "platform": "usv/wamv_01",
+      "ned": [
+        -85,
+        -42,
+        0
+      ],
+      "heading": 320,
+      "speed": 0,
+      "sensors": [
+        "gps",
+        "imu",
+        "radar"
+      ]
+    },
+    {
+      "id": "blue",
+      "platform": "uuv/bluerov2_heavy",
+      "ned": [
+        -95,
+        -62,
+        9
+      ],
+      "heading": 80,
+      "speed": 0.5,
+      "sensors": [
+        "imu",
+        "dvl",
+        "sonar",
+        "sidescan"
+      ]
+    },
+    {
+      "id": "x500",
+      "platform": "uav/x500_01",
+      "ned": [
+        -100,
+        0,
+        -18
+      ],
+      "heading": 50,
+      "speed": 0.5,
+      "sensors": [
+        "gps",
+        "imu",
+        "lidar"
+      ]
+    },
+    {
+      "id": "ferry",
+      "kind": "target",
+      "model": "Targets/Ferry",
+      "ned": [
+        -85,
+        0,
+        0
+      ],
+      "heading": 85,
+      "speed": 0,
+      "radius": 4
+    },
+    {
+      "id": "survey_pipe",
+      "kind": "obstacle",
+      "ned": [
+        -104,
+        -53,
+        23
+      ],
+      "heading": 80,
+      "collision": {
+        "type": "box",
+        "length": 18,
+        "width": 2,
+        "height": 2
+      },
+      "perception": {
+        "reflectivity": 0.98
+      }
+    },
+    {
+      "id": "house_19993972",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        25.152,
+        134.736,
+        -6.324999999999999
+      ],
+      "heading": 266.4234,
+      "collision": {
+        "type": "box",
+        "length": 39.478,
+        "width": 22.798,
+        "height": 10.25
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_19994208",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        2.551,
+        82.058,
+        -7.949999999999999
+      ],
+      "heading": 176.5814,
+      "collision": {
+        "type": "box",
+        "length": 28.085,
+        "width": 33.166,
+        "height": 13.5
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_0_0",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -179.181,
+        186.132,
+        11.275
+      ],
+      "heading": 270.3197,
+      "collision": {
+        "type": "box",
+        "length": 79.037,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_0_1",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -154.656,
+        50.91,
+        11.275
+      ],
+      "heading": 104.1588,
+      "collision": {
+        "type": "box",
+        "length": 200.045,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_0_2",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -93.983,
+        -89.946,
+        11.275
+      ],
+      "heading": 129.2547,
+      "collision": {
+        "type": "box",
+        "length": 116.244,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_0_3",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -49.022,
+        -126.793,
+        11.275
+      ],
+      "heading": 41.6966,
+      "collision": {
+        "type": "box",
+        "length": 24.321,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_0_4",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -33.96,
+        -126.407,
+        11.275
+      ],
+      "heading": 311.6504,
+      "collision": {
+        "type": "box",
+        "length": 20.76,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_0_5",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -22.403,
+        -139.502,
+        11.275
+      ],
+      "heading": 311.1532,
+      "collision": {
+        "type": "box",
+        "length": 16.772,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_0_6",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -24.079,
+        -152.236,
+        11.275
+      ],
+      "heading": 45.5948,
+      "collision": {
+        "type": "box",
+        "length": 20.643,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_0_7",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -26.397,
+        -167.871,
+        11.275
+      ],
+      "heading": 297.0268,
+      "collision": {
+        "type": "box",
+        "length": 20.888,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_0_8",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -10.95,
+        -189.752,
+        11.275
+      ],
+      "heading": 309.8871,
+      "collision": {
+        "type": "box",
+        "length": 35.593,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_0_9",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        18.594,
+        -218.954,
+        11.275
+      ],
+      "heading": 139.1387,
+      "collision": {
+        "type": "box",
+        "length": 50.353,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_1_0",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        75.113,
+        -10.948,
+        11.275
+      ],
+      "heading": 358.1486,
+      "collision": {
+        "type": "box",
+        "length": 21.085,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_1_1",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        48.18,
+        -15.129,
+        11.275
+      ],
+      "heading": 194.7926,
+      "collision": {
+        "type": "box",
+        "length": 36.558,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_1_2",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        15.774,
+        -12.615,
+        11.275
+      ],
+      "heading": 335.4564,
+      "collision": {
+        "type": "box",
+        "length": 35.076,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_1_3",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -3.866,
+        0.231,
+        11.275
+      ],
+      "heading": 126.2653,
+      "collision": {
+        "type": "box",
+        "length": 15.763,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_1_4",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -41.101,
+        102.953,
+        11.275
+      ],
+      "heading": 108.7859,
+      "collision": {
+        "type": "box",
+        "length": 205.987,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_1_5",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -88.82,
+        200.515,
+        11.275
+      ],
+      "heading": 357.3952,
+      "collision": {
+        "type": "box",
+        "length": 30.852,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "quay_1_6",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -107.832,
+        213.093,
+        11.275
+      ],
+      "heading": 289.6513,
+      "collision": {
+        "type": "box",
+        "length": 26.586,
+        "width": 1.3,
+        "height": 25.45
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_25890878",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -42.962,
+        -146.323,
+        -6.324999999999999
+      ],
+      "heading": 220.7521,
+      "collision": {
+        "type": "box",
+        "length": 19.074,
+        "width": 14.165,
+        "height": 10.25
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_25891166",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -100.062,
+        -203.585,
+        -6.324999999999999
+      ],
+      "heading": 165.541,
+      "collision": {
+        "type": "box",
+        "length": 34.443,
+        "width": 31.455,
+        "height": 10.25
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "pier_30669870",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -25.716,
+        -129.95,
+        0.07500000000000001
+      ],
+      "heading": 130.3675,
+      "collision": {
+        "type": "box",
+        "length": 12.621,
+        "width": 7.817,
+        "height": 1.85
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_45096115",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -186.742,
+        37.454,
+        -6.324999999999999
+      ],
+      "heading": 14.8401,
+      "collision": {
+        "type": "box",
+        "length": 9.119,
+        "width": 9.086,
+        "height": 10.25
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_45096116",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -192.132,
+        58.941,
+        -3.075
+      ],
+      "heading": 284.0521,
+      "collision": {
+        "type": "box",
+        "length": 20.147,
+        "width": 9.291,
+        "height": 3.75
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_45096117",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -198.526,
+        86.117,
+        -3.075
+      ],
+      "heading": 283.4283,
+      "collision": {
+        "type": "box",
+        "length": 19.962,
+        "width": 9.004,
+        "height": 3.75
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_51327608",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        62.34,
+        -186.363,
+        -6.324999999999999
+      ],
+      "heading": 57.8691,
+      "collision": {
+        "type": "box",
+        "length": 5.084,
+        "width": 4.795,
+        "height": 10.25
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "pier_68447505",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -45.724,
+        116.141,
+        0.07500000000000001
+      ],
+      "heading": 109.5173,
+      "collision": {
+        "type": "box",
+        "length": 176.721,
+        "width": 2.515,
+        "height": 1.85
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_81239701",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        5.538,
+        149.398,
+        -6.324999999999999
+      ],
+      "heading": 176.7971,
+      "collision": {
+        "type": "box",
+        "length": 20.055,
+        "width": 12.704,
+        "height": 10.25
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_88777731",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -20.768,
+        174.979,
+        -12.825
+      ],
+      "heading": 110.0522,
+      "collision": {
+        "type": "box",
+        "length": 53.899,
+        "width": 37.146,
+        "height": 23.25
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_88777735",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -8.008,
+        132.233,
+        -12.825
+      ],
+      "heading": 357.0127,
+      "collision": {
+        "type": "box",
+        "length": 43.03,
+        "width": 30.776,
+        "height": 23.25
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_88777739",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        9.23,
+        209.76,
+        -6.324999999999999
+      ],
+      "heading": 356.4241,
+      "collision": {
+        "type": "box",
+        "length": 27.042,
+        "width": 26.041,
+        "height": 10.25
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_88777740",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        58.035,
+        85.469,
+        -6.324999999999999
+      ],
+      "heading": 177.8202,
+      "collision": {
+        "type": "box",
+        "length": 28.322,
+        "width": 17.985,
+        "height": 10.25
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "pier_110707117",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -67.42,
+        -110.364,
+        0.07500000000000001
+      ],
+      "heading": 35.221,
+      "collision": {
+        "type": "box",
+        "length": 16.447,
+        "width": 3.097,
+        "height": 1.85
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_166273388",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        30.263,
+        83.808,
+        -6.324999999999999
+      ],
+      "heading": 265.7421,
+      "collision": {
+        "type": "box",
+        "length": 25.967,
+        "width": 27.415,
+        "height": 10.25
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_257696570",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        30.667,
+        188.238,
+        -6.324999999999999
+      ],
+      "heading": 86.4214,
+      "collision": {
+        "type": "box",
+        "length": 68.009,
+        "width": 18.453,
+        "height": 10.25
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    },
+    {
+      "id": "house_581909823",
+      "kind": "obstacle",
+      "embedded": true,
+      "ned": [
+        -111.851,
+        -128.835,
+        -6.324999999999999
+      ],
+      "heading": 42.5949,
+      "collision": {
+        "type": "box",
+        "length": 9.799,
+        "width": 5.112,
+        "height": 10.25
+      },
+      "perception": {
+        "material": "concrete",
+        "rcs": 60,
+        "reflectivity": 0.65
+      }
+    }
+  ],
+  "origin": [
+    60.1777,
+    24.945
+  ]
+}

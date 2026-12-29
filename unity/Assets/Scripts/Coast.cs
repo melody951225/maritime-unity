@@ -32,7 +32,7 @@ public partial class Coast : MonoBehaviour {
         region.transform.SetParent(transform);
         var root = region.transform;
         var prefab = Resources.Load<GameObject>("Worlds/"+world);
-        imported=prefab!=null;
+        imported=prefab!=null || (world=="HelsinkiHarbor" && SurveyModels.Build(world,root));
         if(prefab) {
             var instance=Instantiate(prefab,root);
             SeaView.VisualOnly(instance);

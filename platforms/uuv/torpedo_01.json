@@ -19,7 +19,8 @@
   "sensors": [
     "imu",
     "sonar",
-    "dvl"
+    "dvl",
+    "sidescan"
   ],
   "mounts": [
     {
@@ -36,6 +37,15 @@
         0,
         0,
         0.5
+      ]
+    },
+    {
+      "name": "sidescan",
+      "range": 80,
+      "offset": [
+        0,
+        0,
+        0.1
       ]
     }
   ],

@@ -76,16 +76,21 @@ class EndToEnd(unittest.TestCase):
                   collision=dict(type="cylinder",radius=3,height=20))
         boat=dict(id="second",platform="usv/catamaran_01",ned=[1,40,0])
         sim=Simulation("surface",raw=dict(depth=40,entities=[src,pier,boat]))
-        for _ in range(10):
-            sim.step()
-        for sample in sim.entities["src"].samples.values():
-            hits=sample["detections"]
+        def revolution():
+            observations={}
+            for _ in range(125):
+                sim.step()
+                for key,sample in sim.entities["src"].samples.items():
+                    if sample["tick"]==sim.tick:
+                        observations.setdefault(key,[]).extend(sample["detections"])
+            return observations
+        seen=revolution()
+        self.assertEqual(len(seen["radar"]),1)
+        for hits in seen.values():
             self.assertEqual({h["target"] for h in hits},{"pier"})
             self.assertAlmostEqual(min(h["true_range"] for h in hits),17)
         sim.entities["pier"].perception["radar_visible"]=False
-        for _ in range(5):
-            sim.step()
-        self.assertEqual(sim.entities["src"].samples["radar"]["detections"][0]["target"],"second")
+        self.assertEqual([h["target"] for h in revolution()["radar"]],["second"])
 
     def test_editor_and_library_roundtrip(self):
         import tempfile

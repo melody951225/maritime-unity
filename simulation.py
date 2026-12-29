@@ -16,17 +16,19 @@ from maritime_sim.sensors.radar_sim import RadarSensor
 from maritime_sim.sensors.sonar_sim import SonarSensor
 from algorithm_manager import AlgorithmManager
 from maritime_sim.dynamics.sixdof_state import SixDOFState
+from maritime_sim.dynamics.marine6dof import Marine6DOF
+from maritime_sim.sensors.sidescan_sim import SideScanSonar
 
 ROOT = scenario.WORLDS
 HZ = 50
-DEVICES = {"lidar": (Lidar, 10), "gps": (GPSSensor, 5), "imu": (IMUSensor, 50),
+DEVICES = {"lidar": (Lidar, 10), "sidescan": (SideScanSonar, 5), "gps": (GPSSensor, 5), "imu": (IMUSensor, 50),
            "radar": (RadarSensor, 10), "sonar": (SonarSensor, 5), "dvl": (DVLSensor, 10)}
 VEHICLES = scenario.KINDS
 PROFILES = {"UAV","UUV"}
 
 
 class Entity:
-    def __init__(self, item, depth, rng=None):
+    def __init__(self, item, depth, rng=None, origin=(30,120)):
         self.params = item
         self.shape = Shape(item["collision"])
         self.perception = item["perception"]
@@ -51,6 +53,7 @@ class Entity:
         self.omega = np.zeros(3)
         self.sixdof = SixDOFState(self.p, self.att, 1 / HZ)
         self.boat = None
+        self.vehicle = Marine6DOF(item,self.p,self.att,1/HZ) if self.kind in ("UAV","UUV") and item["dynamics"]["type"] in ("multirotor_6dof","fossen_6dof") else None
         if self.kind == "USV":
             g, phys = item["geometry"], item["physics"]
             self.boat = USVDynamics(self.id, position=self.p.tolist(),
@@ -73,12 +76,15 @@ class Entity:
                 raise ValueError("invalid sensor assignment")
             cls, rate = DEVICES[name]
             m = self.mounts[name]
-            if name=="lidar":
+            if name=="sidescan":
+                self.devices[name] = SideScanSonar(m,rng=rng)
+            elif name=="lidar":
                 self.devices[name] = Lidar(m)
             else:
-                options = {}
+                options = dict(ref_lat=origin[0],ref_lon=origin[1]) if name=="gps" else {}
                 if name in ("radar","sonar"):
-                    options = dict(horizontal_fov=m["fov"],max_range=m["range"],min_range=.3)
+                    options = dict(horizontal_fov=m["fov"],max_range=m["range"],min_range=.3,frequency=m["frequency_hz"])
+                    if name=="radar": options["rpm"]=m["rpm"]
                 self.devices[name] = cls(self.id + "/" + name, update_rate=rate, rng=rng, **options)
 
     def drive(self, speed, heading):
@@ -95,8 +101,11 @@ class Entity:
             b.set_thruster_commands(thrust + turn, thrust - turn)
             b.step()
             self.p, self.att, self.v, self.omega = b.position, b.orientation, b.velocity, b.angular_velocity
+        elif self.vehicle:
+            self.p,self.att,self.v,self.omega=self.vehicle.step(self.speed,self.heading,self.level)
+            self.sixdof.sync(self.p,self.att,self.v,self.omega)
         elif self.kind in PROFILES:
-            # Reduced surge, heave and yaw dynamics with quadratic drag.
+            # Backward-compatible reduced-order legacy profile.
             d = self.params["dynamics"]
             mass = self.params["physics"]["mass"]
             limit, rate, drag = d["acceleration"],d["yaw_rate"],d["drag"]
@@ -116,6 +125,8 @@ class Entity:
     def world_velocity(self):
         if self.boat:
             return self.boat.jacobian()[:3, :3] @ self.v
+        if self.vehicle:
+            return rotation(self.att)@self.v
         return np.array([self.v[0]*math.cos(self.att[2]), self.v[0]*math.sin(self.att[2]), self.v[2]])
 
     def stop_at(self, position):
@@ -123,12 +134,15 @@ class Entity:
         self.v.fill(0)
         self.omega.fill(0)
         self.speed = 0.
+        if self.vehicle:
+            self.vehicle.integral.fill(0)
+            self.vehicle.acceleration.fill(0)
         self.level = float(position[2])
         if self.boat:
             self.boat.eta[:3] = position
             self.boat.nu.fill(0)
 
-    def sense(self, tick, depth, objects):
+    def sense(self, tick, depth, objects, environment=None):
         for name, sensor in self.devices.items():
             rate = DEVICES[name][1]
             if name in self.disabled or tick % (HZ // rate):
@@ -145,6 +159,14 @@ class Entity:
             pos = self.p + body @ mount["offset"]
             velocity = body.T @ self.world_velocity() + np.cross(self.omega, mount["offset"])
             gyro = local.T @ self.omega
+            if name=="sidescan":
+                sensor.temperature=float((environment or {}).get("temperature_c",10))
+                sensor.salinity=float((environment or {}).get("salinity_ppt",35))
+                sensor.ph=(environment or {}).get("ph",8)
+                data_hits,row=sensor.ping(pos,axes,[o for o in objects if o is not self],depth)
+                data=dict(detections=data_hits,image_row=row,range_max=sensor.range,sound_speed_m_s=sensor.sound_speed,absorption_db_km=sensor.absorption,fov=0.0,origin_ned=pos.tolist())
+                self.samples[name]=dict(sensor=name,tick=tick,pairs=[],**data)
+                continue
             if name in ("radar", "sonar", "lidar"):
                 candidates = [o for o in objects if o is not self and visible(o,name)]
                 if name=="lidar":
@@ -155,9 +177,17 @@ class Entity:
                         compare("nearest",nearest,nearest,"m")
                 else:
                     points, targets = echoes(pos, axes, candidates, name)
+                    if name=="sonar" and environment:
+                        sensor.temperature=float(environment.get("temperature_c",10))
+                        sensor.salinity=float(environment.get("salinity_ppt",35))
+                        sensor.water_depth=max(0,pos[2])
+                        sensor.ph=environment.get("ph",8)
                     zero = np.zeros(3)
                     if name=="radar":
-                        hits = sensor.scan(zero,zero,points,[o.perception["rcs"] for o in targets],render_ppi=False)
+                        sensor.set_clutter((environment or {}).get("wave_height",0))
+                        hits = sensor.scan(zero,zero,points,[o.perception["rcs"] for o in targets],render_ppi=False,
+                                           beam_center=sensor.current_angle,beam_width=sensor.step_angle)
+                        sensor.current_angle=(sensor.current_angle+sensor.step_angle)%(2*math.pi)
                     else:
                         hits = sensor.scan(zero,zero,points,[o.perception["reflectivity"] for o in targets],depth-pos[2])
                     data = dict(detections=hits,fov=sensor.horizontal_fov,origin_ned=pos.tolist())
@@ -179,7 +209,7 @@ class Entity:
                     sensor.update(pos, body @ velocity, self.att, dt=1/rate)
                 elif name == "imu":
                     sensor.update(pos, local.T @ velocity, np.zeros(3), gyro,
-                                  world_acceleration=axes.T @ [0,0,sensor.gravity]-[0,0,sensor.gravity], dt=1/rate)
+                                  world_acceleration=axes.T @ (np.array([0,0,sensor.gravity])+(self.vehicle.acceleration if self.vehicle else 0))-[0,0,sensor.gravity], dt=1/rate)
                 elif name == "dvl":
                     sensor.update(pos, local.T @ velocity, self.att, seabed_depth=depth, dt=1/rate)
                 data = sensor.get_state()
@@ -197,6 +227,14 @@ class Entity:
                     compare("altitude",data["altitude"],depth-pos[2],"m")
                     for i, axis in enumerate("XYZ"):
                         compare("V"+axis,data["velocity"][i],(local.T @ velocity)[i],"m/s")
+            if name=="radar":
+                data["scan_azimuth_deg"]=float(math.degrees(sensor.current_angle-sensor.step_angle/2)%360)
+                data["range_max"]=sensor.max_range
+                data["rotation_period_s"]=sensor.rotation_period_s
+            if name=="sonar":
+                data["range_max"]=sensor.max_range
+                data["sound_speed_m_s"]=float(sensor.sound_speed)
+                data["absorption_db_km"]=float(sensor.absorption_coeff*1000)
             self.samples[name] = dict(sensor=name, tick=tick, pairs=pairs, **data)
 
     def snapshot(self):
@@ -216,7 +254,7 @@ class Simulation:
         self.control_mode = "manual"
         self.defaults = {
             "wind_speed": 0.0, "wind_direction": 0.0,
-            "wave_height": 0.0, "current_speed": 0.0,
+            "wave_height": 0.0, "current_speed": 0.0, "temperature_c":10., "salinity_ppt":35., "ph":8.,
             "current_direction": 0.0, "visibility": 565.0,
         }
         self.algorithm = AlgorithmManager()
@@ -236,7 +274,7 @@ class Simulation:
         entities = {}
         for item in spec["entities"]:
             try:
-                obj = Entity(item, depth, rng)
+                obj = Entity(item, depth, rng,spec["origin"])
             except (KeyError, ValueError, TypeError, np.linalg.LinAlgError) as exc:
                 raise ValueError(f"{item['id']}: {exc}") from exc
             entities[obj.id] = obj
@@ -248,7 +286,8 @@ class Simulation:
         self.generation += 1
 
     def set_environment(self, values, entities=None):
-        limits = dict(wind_speed=(0, 20), wind_direction=(0, 360),
+        limits = dict(temperature_c=(-2,40), salinity_ppt=(0,42), ph=(6,9),
+                      wind_speed=(0, 20), wind_direction=(0, 360),
                       wave_height=(0, 2), current_speed=(0, 3),
                       current_direction=(0, 360), visibility=(10, 5000))
         if not isinstance(values, dict) or values.keys() - limits.keys():
@@ -381,11 +420,11 @@ class Simulation:
                 obj.progress = "blocked"
         for obj in self.entities.values():
             obj.sixdof.sync(obj.p,obj.att,obj.v,obj.omega)
-            obj.sense(self.tick, self.depth, objects)
+            obj.sense(self.tick, self.depth, objects, self.environment)
 
     def frame(self):
         return dict(type="state", protocol=1, world=self.world, generation=self.generation,
-                    worlds=scenario.catalog(ROOT), terrain=self.spec["terrain"], prefab=self.spec["prefab"], seed=self.spec["seed"],
+                    worlds=scenario.catalog(ROOT), origin=self.spec["origin"], terrain=self.spec["terrain"], prefab=self.spec["prefab"], seed=self.spec["seed"],
                     tick=self.tick, time=self.tick/HZ, paused=self.paused, depth=self.depth,
                     mode=self.mode, time_scale=self.time_scale, environment=self.environment.copy(),
                     control_mode=self.control_mode,

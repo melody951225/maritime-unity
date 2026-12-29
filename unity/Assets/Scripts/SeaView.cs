@@ -9,7 +9,7 @@ using UnityEngine;
 public sealed partial class SeaView : MonoBehaviour
 {
     [Serializable] public class Pair { public string label,unit; public double measured,truth; }
-    [Serializable] public class Hit { public string target; public float range,azimuth,true_range,true_azimuth; }
+    [Serializable] public class Hit { public string target; public float range,azimuth,true_range,true_azimuth,snr_db,delay_s; }
     [Serializable] public class CollisionData {
         public string type;
         public float radius,length,width,height;
@@ -31,7 +31,8 @@ public sealed partial class SeaView : MonoBehaviour
         public string sensor;
         public int tick,num_satellites;
         public bool bottom_lock;
-        public float fov;
+        public float fov,scan_azimuth_deg,rotation_period_s,range_max,sound_speed_m_s,absorption_db_km;
+        public int[] image_row;
         public Pair[] pairs;
         public Hit[] detections;
     }
@@ -49,7 +50,7 @@ public sealed partial class SeaView : MonoBehaviour
         public string[] devices,disabled;
     }
     [Serializable] public class EnvironmentState {
-        public float wind_speed, wind_direction, wave_height, current_speed, current_direction, visibility;
+        public float wind_speed, wind_direction, wave_height, current_speed, current_direction, visibility, temperature_c=10,salinity_ppt=35,ph=8;
     }
     [Serializable] public class AlgorithmState { public string name, error; public bool running; }
     [Serializable] public class Track { public int system; public float[] ned; public float age; }
@@ -355,6 +356,11 @@ public sealed partial class SeaView : MonoBehaviour
         }
         GUI.EndScrollView();
         GUI.EndGroup();
+        if(state?.prefab=="HelsinkiHarbor"){
+            var credit=new Rect(Left+6,Bottom-30,280,25);
+            Fill(credit,ink);
+            GUI.Label(credit,"  © OpenStreetMap contributors / ODbL");
+        }
     }
     void Helm(Body b){
         Fill(new Rect(0,Bottom,Width,78),ink);

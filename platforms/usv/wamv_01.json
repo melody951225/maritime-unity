@@ -1,0 +1,107 @@
+{
+  "name": "WAM-V",
+  "kind": "USV",
+  "model": "USV/WamV",
+  "geometry": {
+    "length": 5.1,
+    "width": 2.48,
+    "height": 1.3,
+    "draft": 0.216
+  },
+  "physics": {
+    "mass": 180,
+    "inertia": [
+      88.8,
+      359.6,
+      443.6
+    ],
+    "center_of_gravity": [
+      0,
+      0,
+      0.12
+    ]
+  },
+  "dynamics": {
+    "type": "fossen_6dof",
+    "linear_damping": [
+      35,
+      65,
+      120,
+      35,
+      70,
+      42
+    ],
+    "quadratic_damping": [
+      95,
+      230,
+      360,
+      70,
+      110,
+      90
+    ]
+  },
+  "actuators": {
+    "type": "dual_thruster",
+    "max_thrust": 180,
+    "spacing": 1.55
+  },
+  "sensors": [
+    "gps",
+    "imu",
+    "radar",
+    "lidar"
+  ],
+  "mounts": [
+    {
+      "name": "radar",
+      "offset": [
+        0,
+        0,
+        -0.95
+      ],
+      "fov": 360,
+      "range": 300,
+      "rpm": 24,
+      "frequency_hz": 9400000000
+    },
+    {
+      "name": "lidar",
+      "offset": [
+        0,
+        0,
+        -0.65
+      ],
+      "beams": 180
+    }
+  ],
+  "cameras": [
+    {
+      "name": "front",
+      "offset": [
+        2.25,
+        0,
+        -0.72
+      ],
+      "rpy_deg": [
+        0,
+        -5,
+        0
+      ],
+      "fov": 70
+    },
+    {
+      "name": "aft",
+      "offset": [
+        -2.25,
+        0,
+        -0.72
+      ],
+      "rpy_deg": [
+        0,
+        -5,
+        180
+      ],
+      "fov": 72
+    }
+  ]
+}
