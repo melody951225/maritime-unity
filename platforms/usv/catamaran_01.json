@@ -49,7 +49,8 @@
     "gps",
     "imu",
     "radar",
-    "lidar"
+    "lidar",
+    "sidescan"
   ],
   "mounts": [
     {
@@ -68,6 +69,16 @@
         -1
       ],
       "beams": 180
+    },
+    {
+      "name": "sidescan",
+      "offset": [
+        0,
+        0,
+        0.39999999999999997
+      ],
+      "range": 120,
+      "frequency_hz": 300000
     }
   ],
   "cameras": [

@@ -24,7 +24,8 @@
       "sensors": [
         "gps",
         "imu",
-        "radar"
+        "radar",
+        "sidescan"
       ]
     },
     {

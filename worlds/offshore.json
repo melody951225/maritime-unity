@@ -13,7 +13,8 @@
       "speed": 4,
       "sensors": [
         "gps",
-        "radar"
+        "radar",
+        "sidescan"
       ],
       "platform": "usv/monohull_01"
     },
@@ -28,7 +29,8 @@
       "speed": 3,
       "sensors": [
         "imu",
-        "radar"
+        "radar",
+        "sidescan"
       ],
       "platform": "usv/catamaran_01"
     },

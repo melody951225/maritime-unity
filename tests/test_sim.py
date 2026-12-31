@@ -22,7 +22,7 @@ class Core(unittest.TestCase):
             s.step()
         frame = json.loads(encode(s.frame()))
         ticks = {d["sensor"]: d["tick"] for o in frame["entities"] for d in o["samples"]}
-        self.assertEqual(ticks, dict(gps=10, radar=10, sonar=10, dvl=10, imu=13))
+        self.assertEqual(ticks, dict(gps=10, radar=10, sidescan=10, sonar=10, dvl=10, imu=13))
 
     def test_invalid_load(self):
         s = Simulation()

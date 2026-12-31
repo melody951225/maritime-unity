@@ -1,6 +1,8 @@
 # 海上无人系统虚实联合仿真平台
 
-Unity 负责海面、港区、装备显示和交互，Python 负责仿真时钟、运动、碰撞和传感器采样。当前版本为 v0.6.0 候选版，支持无人船、无人机和水下潜航器。适合先在本机复现实验，再通过分支协作开发。
+Unity 负责海面、港区、装备显示和交互，Python 负责仿真时钟、运动、碰撞和传感器采样。当前版本为 v0.6.0-rc.6，支持无人船、无人机和水下潜航器。适合先在本机复现实验，再通过分支协作开发。
+
+**[本版更新](CHANGELOG.md)** · [数字孪生开发路线](文档/海上跨域数字孪生开发路线.md) · [港区与传感器指南](HARBOR.md)
 
 **[场景编辑、港口导入与装备参数操作手册](SCENARIO_STUDIO.md)** · Unity 菜单 `Maritime → Scenario Studio`
 
@@ -60,14 +62,14 @@ python3 client.py '{"op":"pause","value":false}'
 
 复制 worlds/harbor.json 建立自定义世界。JSON 文件名使用英文字母、数字、下划线或连字符。load 中使用不含后缀的世界名。depth 和 ned 的第三维向下为正。heading 从正北顺时针，speed 为 0 至 12 m/s。场景与装备 Prefab 分别位于 unity/Assets/Resources 下的 Worlds 和 Models。导入后须配置对应的物理与感知几何，详见操作手册。
 
-状态每行一个 JSON 对象。Python 按 50 Hz 积分，目标发布频率 10 Hz。samples 保留最新读数，tick 除以 50 为模拟秒数。imu 50 Hz、gps 和 sonar 5 Hz、dvl、lidar 和 radar 10 Hz。USV 使用原 Fossen 模型，UAV/UUV 使用纵向、垂向与偏航简化模型。任务按装备分别规划，支持静态障碍物绕行和运动接触检测。雷达、声纳和单层激光雷达基于几何代理计算距离及遮挡。
+状态每行一个 JSON 对象。Python 按 50 Hz 积分，目标发布频率 10 Hz。samples 保留最新读数，tick 除以 50 为模拟秒数。imu 50 Hz、gps 和 sonar 5 Hz、dvl、lidar 和 radar 10 Hz。USV 使用原 Fossen 模型，X500 与 BlueROV2 Heavy 使用六自由度模型，旧型号保留简化模型。任务按装备分别规划，支持静态障碍物绕行和运动接触检测。雷达、声纳和单层激光雷达基于几何代理计算距离及遮挡。
 
 ## 软件验收
 
 Python 3.12 配合 requirements.txt。完整验证另需 pymavlink、ultralytics、PyTorch、Xvfb 和项目上层 weights 下的训练权重。可用 UNITY_EDITOR 指定编辑器。PX4_BUILD 指向包含 bin/px4 与 etc 的 SITL 构建目录。本机在 .work/px4 副本构建 px4_sitl_default，关闭了 Gazebo 插件与桥接，使用 SIH 10040。该目录未提交 Git。
 
 - python3 -m unittest discover -s tests -v 检查控制、传感器、绕障、通信、轨迹偏移与回放。
-- bash verify_unity.sh 用独立服务验证四个场景的编辑器往返、五次场景加载、坐标及图像采集。有 NVIDIA 显卡及显示器时优先使用独显，SEA_GPU=software bash verify_unity.sh 可强制软件验证。执行前关闭同项目的 Unity 编辑器。
+- bash verify_unity.sh 用独立服务验证五个场景的编辑器往返、六次场景加载、坐标及图像采集。有 NVIDIA 显卡及显示器时优先使用独显，SEA_GPU=software bash verify_unity.sh 可强制软件验证。执行前关闭同项目的 Unity 编辑器。
 - bash verify_all.sh 加入 PX4 SIH 与 CPU 推理。测试时保持 UDP 14540 与 TCP 18765 空闲。日志位于 .work。validation/run.log 记录旧版验收结果。
 - bash sitl.sh 启动独立模拟飞控。另开终端执行 bash run.sh --mavlink 14540。紫色标记表示只读 LOCAL_POSITION_NED，按发送端局部原点显示，超过两秒无数据将隐藏。PX4 未接管仿真控制。仅接收本机 UDP，外部设备需先转发至本机。
 - 停止实时服务后执行 python3 replay.py 录制文件，Unity 连接后按采集间隔播放。回放期间只观察，操作前切回实时服务。
@@ -86,7 +88,7 @@ v0.2.0 对应 Unity 场景，v0.3.0 对应运动与碰撞，v0.4.0 对应相机�
 
 ## Unity 传感器监控
 
-点击 Play，左侧选择 boat、air、sub，右侧选择 GPS / IMU / RADAR / SONAR / DVL / LiDAR。港区有三类装备。点击 Channel 列切换最近 10 秒的曲线。青色为测量值，黄色为采样时的真值，Error 为测量减真值。雷达与声纳按艇首向上显示检测点，右侧为正方位，距离单位米，方位单位度。声纳输出为检测点，模型当前直接返回几何距离与角度。IMU 加速度真值为当前模型的重力投影。帧率约 10 Hz，传感器原始高频数据仅保留最新样本。
+点击 Play，左侧选择 boat、air、sub，右侧选择 GPS / IMU / RADAR / SONAR / DVL / LiDAR。港区有三类装备。点击 Channel 列切换最近 10 秒的曲线。青色为测量值，黄色为采样时的真值，Error 为测量减真值。雷达与声纳按艇首向上显示检测点，右侧为正方位，距离单位米，方位单位度。前视声纳考虑吸收和测量噪声。SSS 显示左右舷侧扫瀑布图。帧率约 10 Hz，传感器原始高频数据仅保留最新样本。
 
 Enlarge 在 Unity 内打开可拖动放大窗。Disable / Enable 控制 Python 传感器采样，场景重载恢复初始配置。RGB 开关只控制本地实时预览。Capture RGB + range 仍可独立保存单帧。
 

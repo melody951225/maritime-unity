@@ -9,7 +9,7 @@ using UnityEngine;
 public sealed partial class SeaView : MonoBehaviour
 {
     [Serializable] public class Pair { public string label,unit; public double measured,truth; }
-    [Serializable] public class Hit { public string target; public float range,azimuth,true_range,true_azimuth,snr_db,delay_s; }
+    [Serializable] public class Hit { public float[] estimated_position; public string target; public float range,azimuth,true_range,true_azimuth,snr_db,delay_s; }
     [Serializable] public class CollisionData {
         public string type;
         public float radius,length,width,height;
@@ -247,7 +247,8 @@ public sealed partial class SeaView : MonoBehaviour
         cameraIndex=0; selected=b.id; speed=b.speed_cmd; heading=b.heading_cmd; level=b.level_cmd;
         tab=channel=expanded=null;
         scroll=Vector2.zero;
-        feed="RGB";
+        feed=b.kind=="USV" && Array.IndexOf(b.devices??Array.Empty<string>(),"radar")>=0?"radar":"RGB";
+        displayRange=300;
         rendered=null;
     }
     public void Send(string json) {

@@ -30,7 +30,7 @@ world = {
             "ned": [-85, -42, 0],
             "heading": 320,
             "speed": 0,
-            "sensors": ["gps", "imu", "radar"],
+            "sensors": ["gps", "imu", "radar", "sidescan"],
         },
         {
             "id": "blue",

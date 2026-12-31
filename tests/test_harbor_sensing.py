@@ -6,6 +6,20 @@ from maritime_sim.sensors.propagation import radar_snr_db, absorption_db_km, sou
 
 
 class SurveyTests(unittest.TestCase):
+    def test_surface_payloads(self):
+        for name in ("harbor", "islands", "offshore", "helsinki_harbor"):
+            sim = Simulation(name)
+            for _ in range(10):
+                sim.step()
+            for boat in sim.entities.values():
+                if boat.kind != "USV":
+                    continue
+                with self.subTest(world=name, boat=boat.id):
+                    self.assertTrue(boat.params["cameras"])
+                    self.assertIn("radar", boat.samples)
+                    row = boat.samples["sidescan"]["image_row"]
+                    self.assertTrue(any(row[:128]) and any(row[128:]))
+
     def test_propagation(self):
         self.assertAlmostEqual(radar_snr_db(100, 1) - radar_snr_db(200, 1), 12.0412, 4)
         self.assertEqual(radar_snr_db(100, 0), -math.inf)

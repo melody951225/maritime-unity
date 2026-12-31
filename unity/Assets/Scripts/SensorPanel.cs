@@ -33,38 +33,43 @@ public sealed partial class SeaView {
         GUI.DrawTexture(r,Texture2D.whiteTexture);
         GUI.color=old;
     }
-    static void Line(Vector2 a,Vector2 b,Color c,float thickness=1){
-        var matrix=GUI.matrix;
-        var d=b-a;
-        GUIUtility.RotateAroundPivot(Mathf.Atan2(d.y,d.x)*Mathf.Rad2Deg,a);
-        Fill(new Rect(a.x,a.y,d.magnitude,thickness),c);
-        GUI.matrix=matrix;
-    }
-    // GUI.DrawTexture does not clip to the plot rectangle. Keep telemetry strokes
-    // inside their owning panel so stale history cannot draw across the 3D view.
-    static bool ClipSegment(Rect r,ref Vector2 a,ref Vector2 b){
-        float dx=b.x-a.x,dy=b.y-a.y;
-        float t0=0f,t1=1f;
-        bool Clip(float p,float q){
-            if(Mathf.Abs(p)<0.00001f)return q>=0f;
-            float t=q/p;
-            if(p<0f){if(t>t1)return false;if(t>t0)t0=t;}
-            else {if(t<t0)return false;if(t<t1)t1=t;}
-            return true;
+    // Each plot owns its pixels. GUI scaling applies only to the final rectangle.
+    sealed class Chart {
+        public Texture2D texture;
+        Color32[] pixels;
+        int w,h;
+        Rect area;
+        public void Begin(Rect rect){
+            area=rect;
+            int width=Mathf.Clamp(Mathf.CeilToInt(rect.width*2),1,2048);
+            int height=Mathf.Clamp(Mathf.CeilToInt(rect.height*2),1,1536);
+            if(width!=w||height!=h){
+                if(texture)Destroy(texture);
+                w=width;h=height;
+                texture=new Texture2D(w,h,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
+                pixels=new Color32[w*h];
+            }else Array.Clear(pixels,0,pixels.Length);
         }
-        if(!Clip(-dx,a.x-r.xMin)||!Clip(dx,r.xMax-a.x)||
-           !Clip(-dy,a.y-r.yMin)||!Clip(dy,r.yMax-a.y))return false;
-        var start=a; a=start+new Vector2(dx,dy)*t0; b=start+new Vector2(dx,dy)*t1;
-        return true;
+        public void Stroke(Vector2 a,Vector2 b,Color32 color,float thickness=1){
+            var scale=new Vector2(w/area.width,h/area.height);
+            var p=Vector2.Scale(a-area.position,scale);
+            var d=Vector2.Scale(b-a,scale);
+            int steps=Mathf.Clamp(Mathf.CeilToInt(Mathf.Max(Mathf.Abs(d.x),Mathf.Abs(d.y))),1,w+h);
+            int size=Mathf.Max(1,Mathf.RoundToInt(thickness*scale.y));
+            for(int i=0;i<=steps;i++){
+                var q=p+d*((float)i/steps);
+                int x=Mathf.RoundToInt(q.x)-size/2,y=Mathf.RoundToInt(q.y)-size/2;
+                for(int j=Mathf.Max(0,y);j<Mathf.Min(h,y+size);j++)
+                    for(int k=Mathf.Max(0,x);k<Mathf.Min(w,x+size);k++)pixels[(h-1-j)*w+k]=color;
+            }
+        }
+        public void Draw(){
+            texture.SetPixels32(pixels);
+            texture.Apply(false);
+            GUI.DrawTexture(area,texture);
+        }
     }
-    static void PlotLine(Rect clip,Vector2 a,Vector2 b,Color color,float thickness){
-        // RotateAroundPivot operates in the current GUI group. Drawing in a
-        // clipped local group prevents the transformed texture from escaping
-        // into the 3D viewport when the plot is partially off screen.
-        GUI.BeginGroup(clip);
-        Line(a-clip.position,b-clip.position,color,thickness);
-        GUI.EndGroup();
-    }
+    readonly Chart graph=new Chart(),largeGraph=new Chart(),scopeGrid=new Chart(),largeGrid=new Chart();
     static void Label(Rect r,string text,Color c){
         var old=GUI.contentColor;
         GUI.contentColor=c;
@@ -92,7 +97,12 @@ public sealed partial class SeaView {
         renderedId=selected;
     }
     void ReleaseMonitor(){
+        foreach(var chart in new[]{graph,largeGraph,scopeGrid,largeGrid})
+            if(chart.texture)Destroy(chart.texture);
         if(waterfall)Destroy(waterfall);
+        if(dial)Destroy(dial);
+        if(sweep)Destroy(sweep);
+        if(blip)Destroy(blip);
         if(lens)Destroy(lens.gameObject);
         if(rgb){rgb.Release();Destroy(rgb);}
     }
@@ -109,6 +119,7 @@ public sealed partial class SeaView {
         else GUI.Label(r,"   RGB  /  "+(muted.Contains(selected)?"OFF":"Waiting"));
     }
     void Scope(Rect r,Sample s){
+        if(s.sensor=="radar" && s.rotation_period_s>0){RadarDisplay(r,s);return;}
         bool fan=s.sensor=="sonar" && s.fov<=Mathf.PI;
         float angle=s.fov>0?s.fov/2:Mathf.PI;
         float radius=Mathf.Min(r.width*.46f,r.height*(fan?.81f:.43f));
@@ -119,32 +130,14 @@ public sealed partial class SeaView {
         if(s.range_max<=0)foreach(var hit in hits)while(range<Mathf.Max(hit.true_range,hit.range))range*=2;
         Fill(r,new Color(.015f,.105f,.15f));
         if(Event.current.type==EventType.Repaint){
+            var lines=r.width>Right?largeGrid:scopeGrid;
+            lines.Begin(r);
             for(int j=1;j<=4;j++){
                 float d=radius*j/4;
-                for(int i=0;i<72;i++)Line(Point((i/36f-1)*angle,d),Point(((i+1)/36f-1)*angle,d),grid);
+                for(int i=0;i<72;i++)lines.Stroke(Point((i/36f-1)*angle,d),Point(((i+1)/36f-1)*angle,d),grid);
             }
-            for(int k=-4;k<=4;k++)Line(center,Point(k/4f*angle,radius),grid);
-            if(s.sensor=="radar" && s.rotation_period_s>0){
-                float beam=s.scan_azimuth_deg*Mathf.Deg2Rad;
-                for(int j=30;j>=0;j--)Line(center,Point(beam-j*.012f,radius),new Color(.18f,1,.52f,.2f-j*.006f),2);
-                Line(center,Point(beam,radius),aqua,2);
-                float peak=-999;
-                int count=0;
-                foreach(var ping in Recent(s)){
-                    float age=(s.tick-ping.tick)/(50*s.rotation_period_s);
-                    if(age>=1)break;
-                    foreach(var hit in ping.detections??Array.Empty<Hit>()){
-                        if(hit.range>range)continue;
-                        var at=Point(hit.azimuth,radius*hit.range/range);
-                        float size=Mathf.Clamp(hit.snr_db/7,3,8);
-                        Fill(new Rect(at.x-size/2,at.y-size/2,size,size),new Color(.44f,1,.42f,1-.8f*age));
-                        peak=Mathf.Max(peak,hit.snr_db);
-                        count++;
-                    }
-                }
-                GUI.Label(r,$"  {range:F0} m   {s.scan_azimuth_deg:F0}°   {count} echoes"+(count>0?$"   peak {peak:F1} dB":""));
-                return;
-            }
+            for(int k=-4;k<=4;k++)lines.Stroke(center,Point(k/4f*angle,radius),grid);
+            lines.Draw();
             foreach(var h in hits){
                 if(h.range>range||h.true_range>range)continue;
                 var p=Point(h.true_azimuth,radius*h.true_range/range);
@@ -176,13 +169,16 @@ public sealed partial class SeaView {
         }
         for(int i=1;i<=4;i++)Fill(new Rect(r.x,r.y+r.height*i/5,r.width,1),grid);
         Vector2 XY(int t,double v)=>new Vector2(r.xMax-(state.tick-t)*r.width/510,r.yMax-6-(r.height-12)*(float)((v-min)/Math.Max(1e-10,max-min)));
+        var lines=r.width>Right?largeGraph:graph;
+        lines.Begin(r);
         for(int i=1;i<series.Count;i++){
             var a=series[i-1];var b=series[i];
             var truthA=XY(a.tick,a.value.truth); var truthB=XY(b.tick,b.value.truth);
-            if(ClipSegment(r,ref truthA,ref truthB))PlotLine(r,truthA,truthB,gold,2);
+            lines.Stroke(truthA,truthB,gold,2);
             var measuredA=XY(a.tick,a.value.measured); var measuredB=XY(b.tick,b.value.measured);
-            if(ClipSegment(r,ref measuredA,ref measuredB))PlotLine(r,measuredA,measuredB,aqua,2);
+            lines.Stroke(measuredA,measuredB,aqua,2);
         }
+        lines.Draw();
         GUI.Label(r,"  "+metric.label+"  /  "+metric.unit+"     10 s");
     }
     void Details(Body body,Rect r){
@@ -269,6 +265,15 @@ public sealed partial class SeaView {
         if(GUI.Button(new Rect(r.x,r.y+35,152,25),off?"OFF  /  Enable":"ON  /  Disable"))Toggle(choice,off);
         GUI.enabled=true;
         if(GUI.Button(new Rect(r.xMax-95,r.y+35,95,25),"Enlarge"))Expand(upper?"Feed":"Data");
+        if(choice=="radar"){
+            var radar=current.samples?.FirstOrDefault(v=>v.sensor=="radar");
+            float limit=radar?.range_max??0;
+            if(limit>0){
+                displayRange=Mathf.Min(displayRange,limit);
+                if(GUI.Button(new Rect(r.x+155,r.y+35,r.width-255,25),$"RNG {displayRange:0.#} m >"))
+                    displayRange=displayRange>=limit?Mathf.Min(50,limit):Mathf.Min(limit,displayRange<100?100:displayRange<300?300:displayRange<500?500:displayRange*2);
+            }
+        }
         if(choice=="RGB" && current.cameras?.Length>1 &&
            GUI.Button(new Rect(r.x+155,r.y+35,r.width-255,25),ActiveCamera().name+" >")){
             cameraIndex=(cameraIndex+1)%current.cameras.Length;
@@ -298,7 +303,7 @@ public sealed partial class SeaView {
             return;
         }
         var devices=current.devices??current.samples?.Select(v=>v.sensor).ToArray()??Array.Empty<string>();
-        float split=70+(Bottom-70)*.45f;
+        float split=70+(Bottom-70)*(feed=="radar"?.56f:.45f);
         Bank(new Rect(x+12,70,Right-24,split-76),feeds,ref feed,true,devices);
         Bank(new Rect(x+12,split+4,Right-24,Bottom-split-12),instruments,ref tab,false,devices);
     }

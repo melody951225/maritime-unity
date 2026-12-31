@@ -62,7 +62,10 @@ public static class Verify {
             if(Vector3.Distance(p,new Vector3(b.ned[1],-b.ned[2],b.ned[0]))>.001f){EditorApplication.Exit(4);return;}
         }
         if(expected=="helsinki_harbor"){
-            if(state.tick<15)return;
+            if(state.tick<130)return;
+            if(!state.entities.First(e=>e.id=="wamv").samples.Any(s=>s.sensor=="sidescan" && s.image_row?.Max()>0)){
+                EditorApplication.Exit(10);return;
+            }
             if(!GameObject.Find("HelsinkiHarbor/HelsinkiHarbor") ||
                !view.Locate("wamv").Find("WamV") || !view.Locate("blue").Find("BlueROV2") ||
                !view.Locate("x500").Find("X500") ||

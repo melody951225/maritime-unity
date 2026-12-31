@@ -14,7 +14,8 @@
       "sensors": [
         "gps",
         "imu",
-        "radar"
+        "radar",
+        "sidescan"
       ],
       "platform": "usv/monohull_01"
     },
